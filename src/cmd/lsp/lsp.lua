@@ -170,13 +170,6 @@ local function serve()
           shown = nil
           ws, through.ws = new, new
           fs.write(server.config, json.encode(luals.settings(home, new.options)))
-          -- (LuaLS reloads the file when it sees it change; where its file watcher reports nothing (macOS, and
-          -- Windows as it is built) it is told, as a client tells it a setting changed)
-          if require("@std.env").os ~= "linux" then
-            child:write(rpc.frame(rpc.encode({
-              jsonrpc = "2.0", method = "workspace/didChangeConfiguration", params = { settings = {} },
-            })))
-          end
           for uri in pairs(through.raw) do to_editor(rpc.encode(through:publish(uri))) end
           -- codestyle-check may have been turned on or off.
           for uri in pairs(through.docs.open_docs) do

@@ -7,7 +7,7 @@ cache="${LUNA_TEST_CACHE:-$root/build/tests/cache}" # shared by the tests (tests
 luna="${LUNA:-$root/luna}"
 . "$root/tests/lib/env.sh"
 # (the physical path: luna prints real paths, and macOS's /var is /private/var)
-out="$(cd "$(mktemp -d)" && pwd -P)"
+out="$(physical_dir "$(mktemp -d)")"
 trap 'rm -rf "$out"' EXIT
 cd "$root"
 fails=0

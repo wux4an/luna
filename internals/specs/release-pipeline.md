@@ -433,3 +433,40 @@ failed on the `--timeout` flake and passed on rerun.
   `luna task dist -- windows/amd64|macos/arm64|macos/amd64`; the cache keys of `dist-*` are by prefix, and a tag cannot read a branch's
   cache, so a release job starts cold (windows about 2 h 40, macOS about 2 h 30 each: give it `timeout-minutes: 350`); the Windows archive has
   no symlinks (checked) but is 200 MB, so zip it with `-9`; `verify` jobs on `windows-latest` and `macos-*` can reuse `quick-windows`'s steps.
+
+## Decisions of phase 5b, stage 3: LuaLS working on macOS and Windows (2026-12-09, in progress)
+
+Lucero's one release condition: `luna lint`, `fmt`, `lsp` and `doc` really work on both systems, proved by their suites on the
+runners (`quick-macos`, `quick-windows` in `ci.yml`), not by a by-hand step. What the suites found, and what was done:
+
+1. **A site that a case-insensitive file system can hold.** `luna doc` wrote `User.html` (the class) and `user.html` (the module):
+   one file on Windows and macOS. `site.file_of` now gives a name with capitals that another name differs from only by them the
+   suffix `.case` (`User.case.html`, `User.case.md`); the set of such names is found at the start of each `site.build`, so a site
+   keeps its names when nothing collides and is the same on every system.
+2. **Paths across drives.** Nothing climbs from one drive to another. `paths.from_cwd` returns the absolute path for another drive
+   (and `..` for an ancestor of the current directory, which it spelled with a detour before). LuaLS joins `docScriptPath` to the
+   workspace's path as a string: a luna installed on another drive than the project copies `luna/doc.lua`, named by its content, to
+   the temporary directory when that is the project's drive. The plugin's `--build-script` match ignores the slash and the case
+   of the drive.
+3. **File URIs with a drive.** `luna lsp` reads and writes `file:///c%3A/a/b` as `C:/a/b`, as editors spell them; the tests'
+   client does too.
+4. **What LuaLS watches.** bee.lua's file watcher on macOS was a stub (stage 1, decision 6), so LuaLS never noticed `luna lsp`
+   rewriting its settings file (`workspace/didChangeConfiguration` does nothing when `--configpath` is given: LuaLS returns
+   at once). The stub now looks at the watched directories once a second (`src/luals/macos/filewatch_stub.cpp`: a snapshot
+   of paths, mtimes and sizes, `modify` for a changed file, `rename` for one that appeared or went, up to 50 000 entries a
+   root) and reports what changed, which also gives macOS LuaLS the file events an editor without its own watcher needs.
+5. **The tests are written for every system.** A test that makes a symbolic link, a FIFO or a POSIX mode is skipped on Windows,
+   by name, with the reason in its name (`posix(name, reason, fn)` in the files that need it): `@std.fs` has no links, FIFO files
+   or modes there. Process lists (`tests/lsp/lib/client.lua`) are `/proc` on Linux, `ps` on macOS and PowerShell on Windows.
+   Shell suites use physical temp paths (`pwd -P`: macOS's `/var` is `/private/var`) and `grep -E` (BSD grep has no `\|`). LuaLS
+   is several times slower on Windows (a lint of one file of `src/std` takes 30 s): the suites' per file timeout is tripled there.
+   `tools.sh` skips on macOS what needs ELF files (`readelf`, `strip`'s and `objcopy`'s section checks) and the Linux compiler-rt
+   runtimes (UBSan, coverage, profile, safe-stack), which the macOS bundle does not carry (builtins only).
+6. **The checkout is luna's own tree.** `quick-macos` and `quick-windows` unpack luna into the checkout, as the Linux jobs do: the
+   tests of `luna doc` in `src/std` and of the tour need `src/std` and `docs/` beside the binary.
+7. **The bridge's pipes on Windows** (stage 2, decision 8, known limits): `fs.mkfifo` gives the pipe a security descriptor with one
+   entry, the user running luna (protected DACL, remote clients refused); an unconnected server pipe pauses 5 ms and doubles
+   the pause up to 40 ms until a client comes (a nonblocking named pipe has no connect event, and an overlapped one would put an
+   OVERLAPPED on every read and write; an idle host went from 200 wakeups a second to about 25); and `fifo:gone()` tells the host
+   that a client that was connected has broken its end: the SDK is plain Lua and cannot learn its pid on Windows, so it records
+   pid `0`, and the host treats such a client as alive only while its request pipe is not broken (`host.client_gone`).

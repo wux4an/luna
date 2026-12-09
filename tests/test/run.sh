@@ -8,7 +8,7 @@ luna="${LUNA:-$root/luna}"
 cd "$root"
 # A copy outside the repository: its root is a project, and `luna test` in a
 # fixture directory would run the repository's tests.
-fx="$(cd "$(mktemp -d)" && pwd -P)"
+fx="$(physical_dir "$(mktemp -d)")"
 trap 'rm -rf "$fx"' EXIT
 cp -r tests/test/fixtures "$fx/fixtures"
 f="$fx/fixtures"
@@ -73,7 +73,7 @@ four="$(env -i "$luna" test -j 4 "$f/slow_fail.lua" "$f/pass" "$f/fail.lua" "$f/
 -j 4:
 %s' "$one" "$four")"
 
-ctl="$(mktemp -d)"
+ctl="$(physical_dir "$(mktemp -d)")"
 got="$(env -i "$luna" run "$f/ctrl_c.lua" "$luna" "$f/hang_pid.lua" "$ctl/hang.pid" 2>&1)"
 [ "$got" = "$(printf 'INT\tgone')" ] && pass "Ctrl-C: luna test and the running test files end" \
     || fail "Ctrl-C: luna test and the running test files end" "$got"
@@ -99,7 +99,7 @@ check "--timeout 1 kills a slow file" 1 "[E0803] timed out after 1 s" -- --timeo
 check "--timeout 0 disables the timeout" 0 "1 test(s) in 1 file(s): 1 passed, 0 failed" -- --timeout 0 "$f/slow.lua"
 check "-j must be a whole number (a usage error)" 2 "-j: \"x\" is not an integer" -- -j x "$f/pass"
 
-proj="$(mktemp -d)"
+proj="$(physical_dir "$(mktemp -d)")"
 (cd "$proj" && env -i "$luna" init app >/dev/null 2>&1)
 got="$(cd "$proj/app/src" && env -i "$luna" test 2>&1)"
 # The template's example is a doctest too (internals/specs/luna-doc.md).
@@ -131,7 +131,7 @@ existing="$(env -i "$luna" test "$f/pass" 2>&1 | strip_times)"
 echo "$existing" | grep -q "skipped\|todo\|only" && fail "files without the additions keep their output" "$existing" \
     || pass "files without the additions keep their output"
 
-snap="$(mktemp -d)"
+snap="$(physical_dir "$(mktemp -d)")"
 cp "$p/snap.lua" "$snap/snap_test.lua"
 check "snapshot: written the first time" 0 "1 passed, 0 failed" -- "$snap/snap_test.lua"
 if [ -f "$snap/__snapshots__/snap_test.snap" ] && grep -q '^\["report"\] = ' "$snap/__snapshots__/snap_test.snap" &&

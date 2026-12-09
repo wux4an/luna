@@ -570,7 +570,10 @@ static int win_identity(const char *path, double *inode, double *device) {
 static void push_stat(lua_State *L, const struct stat *info, const char *path) {
     double inode = (double)info->st_ino, device = (double)info->st_dev;
 #ifdef _WIN32
-    win_identity(path, &inode, &device);
+    /* (st_ino is 16 bits and zero for most files: when the file cannot be opened the identity is unknown, 0, and not a
+     * number that two files may share) */
+    if (!win_identity(path, &inode, &device))
+        inode = device = 0;
 #else
     (void)path;
 #endif

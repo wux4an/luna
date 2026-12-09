@@ -35,7 +35,7 @@ test("--format md -o dir: an index, a file per module and type, items in full, l
   test.ok(greet:find("- [`greet.hello`](greet.md) — Greets someone by name.", 1, true), greet)
   test.ok(greet:find("## `greet.hello`", 1, true), greet)
   test.ok(greet:find("### Parameters", 1, true), greet)
-  test.ok(assert(fs.read(dir .. "/User.md")):find("## `User:greeting`", 1, true))
+  test.ok(assert(fs.read(dir .. "/User.case.md")):find("## `User:greeting`", 1, true))
   test.ok(assert(fs.read(dir .. "/index.md")):find("- `greet` — Greetings in several languages.", 1, true))
   fs.remove(dir, { recursive = true })
 end)

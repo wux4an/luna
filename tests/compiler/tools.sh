@@ -10,9 +10,13 @@ src="$root/tests/compiler/src"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 fails=0
-# macOS programs are Mach-O and its bundle has compiler-rt's builtins only: what needs ELF files or the Linux runtimes is
-# skipped there, with the reason (internals/specs/release-pipeline.md, phase 5b, stage 3)
-macos=0; [ "$(uname -s)" = Darwin ] && macos=1
+# macOS programs are Mach-O and Windows ones PE: what needs ELF files, and the Linux compiler-rt runtimes (the bundles of
+# both carry the builtins only), is skipped there with the reason (internals/specs/release-pipeline.md, phase 5b, stage 3)
+macos=0; exe=""; format=""
+case "$(uname -s)" in
+    Darwin) macos=1; format="Mach-O" ;;
+    MINGW*|MSYS*|CYGWIN*) macos=1; exe=".exe"; format="PE" ;;
+esac
 skip() { echo "skip  $1 ($2)"; }
 
 pass() { echo "ok    $1"; }
@@ -49,10 +53,10 @@ else fail "ar and ranlib invoked through a symlink"; fi
 
 # --- objcopy / strip ---------------------------------------------------------------
 size_of() { wc -c < "$1"; }
-run "$luna" cc -O0 "$src/hello.c" -o "$out/hello_syms" 2>/dev/null
-if log="$(run "$luna" strip -o "$out/hello_stripped" "$out/hello_syms" 2>&1)"; then
-    got="$(run "$out/hello_stripped" 2>&1)"
-    if [ "$(size_of "$out/hello_stripped")" -lt "$(size_of "$out/hello_syms")" ] && [ "$got" = "hello from C" ]; then
+run "$luna" cc -O0 "$src/hello.c" -o "$out/hello_syms$exe" 2>/dev/null
+if log="$(run "$luna" strip -o "$out/hello_stripped$exe" "$out/hello_syms$exe" 2>&1)"; then
+    got="$(run "$out/hello_stripped$exe" 2>&1)"
+    if [ "$(size_of "$out/hello_stripped$exe")" -lt "$(size_of "$out/hello_syms$exe")" ] && [ "$got" = "hello from C" ]; then
         pass "strip: shrinks the binary and it still runs"
     else fail "strip: shrinks the binary and it still runs" "$got"; fi
 else fail "strip" "$log"; fi
@@ -67,7 +71,7 @@ if log="$(run "$luna" objcopy --strip-debug "$out/hello_g.o" "$out/hello_nodebug
 else fail "objcopy --strip-debug" "$log"; fi
 
 for tool in strip objcopy; do ln -s "$luna" "$out/$tool"; done
-if run "$out/strip" -o "$out/hello_sym_strip" "$out/hello_syms" 2>/dev/null &&
+if run "$out/strip" -o "$out/hello_sym_strip" "$out/hello_syms$exe" 2>/dev/null &&
    run "$out/objcopy" --strip-debug "$out/hello_g.o" "$out/hello_sym_objcopy.o" 2>/dev/null; then
     pass "strip and objcopy invoked through a symlink"
 else fail "strip and objcopy invoked through a symlink"; fi
@@ -81,23 +85,23 @@ echo "$got" | grep -Eq "( U |^ *)_?(puts|printf)$" && pass "nm -u: lists the und
     || fail "nm -u: lists the undefined symbols" "$got"
 
 if [ $macos = 1 ]; then
-    skip "readelf -h, readelf -l, strip: removes .symtab, objcopy: removes the .debug_* sections" "Mach-O files, not ELF"
+    skip "readelf -h, readelf -l, strip: removes .symtab, objcopy: removes the .debug_* sections" "$format files, not ELF"
 else
-    got="$(run "$luna" readelf -h "$out/hello_syms" 2>&1)"
+    got="$(run "$luna" readelf -h "$out/hello_syms$exe" 2>&1)"
     host_arch="$("$luna" version --verbose 2>/dev/null | sed -n 's/^target: *\([^-]*\)-.*/\1/p')"
     case "$host_arch" in aarch64) machine="AArch64" ;; riscv64) machine="RISC-V" ;; *) machine="Advanced Micro Devices X86-64" ;; esac
     echo "$got" | grep -q "$machine" && echo "$got" | grep -q "EXEC\|DYN" \
         && pass "readelf -h: reads the ELF header" || fail "readelf -h: reads the ELF header" "$got"
 
-    got="$(run "$luna" readelf -lW "$out/hello_syms" 2>&1)"
+    got="$(run "$luna" readelf -lW "$out/hello_syms$exe" 2>&1)"
     echo "$got" | grep -q "LOAD" && ! echo "$got" | grep -q "INTERP" \
         && pass "readelf -l: static, no INTERP" || fail "readelf -l: static, no INTERP" "$got"
 
     # strip and objcopy, checked section by section with luna readelf.
     sections() { run "$luna" readelf -SW "$1" 2>&1; }
-    if sections "$out/hello_syms" | grep -q " \.symtab " && ! sections "$out/hello_stripped" | grep -q " \.symtab "; then
+    if sections "$out/hello_syms$exe" | grep -q " \.symtab " && ! sections "$out/hello_stripped$exe" | grep -q " \.symtab "; then
         pass "strip: removes .symtab"
-    else fail "strip: removes .symtab" "$(sections "$out/hello_stripped")"; fi
+    else fail "strip: removes .symtab" "$(sections "$out/hello_stripped$exe")"; fi
     if sections "$out/hello_g.o" | grep -q " \.debug_info " && ! sections "$out/hello_nodebug.o" | grep -q " \.debug_"; then
         pass "objcopy --strip-debug: removes the .debug_* sections"
     else fail "objcopy --strip-debug: removes the .debug_* sections" "$(sections "$out/hello_nodebug.o")"; fi
@@ -137,7 +141,7 @@ run "$luna" >/dev/null 2>&1 && fail "luna without a command: exits with an error
 
 # --- compiler-rt
 if [ $macos = 1 ]; then
-    skip "UBSan, --coverage, -fprofile-instr-generate, safe-stack and the rejected sanitizers" "the macOS bundle has no compiler-rt runtimes beyond the builtins"
+    skip "UBSan, --coverage, -fprofile-instr-generate, safe-stack and the rejected sanitizers" "the $format target's bundle has no compiler-rt runtimes beyond the builtins"
 else
      ---------------------------------------------------------------
     cat > "$out/overflow.c" <<'EOF'

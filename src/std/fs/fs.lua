@@ -1163,7 +1163,7 @@ function fs.walk(dir, opts)
       names = names,
       index = 0,
       depth = 0,
-      ancestors = { [root.device .. ":" .. root.inode] = true },
+      ancestors = root.inode ~= 0 and { [root.device .. ":" .. root.inode] = true } or {},
     }
   else
     failed = setmetatable({ name = path.basename(dir), path = dir, depth = 0, err = err, code = code }, Entry)
@@ -1209,8 +1209,9 @@ function fs.walk(dir, opts)
         end
         entry.type, entry.size = info.type, info.size
         if info.type == "dir" and (not max_depth or entry.depth < max_depth) then
-          local id = info.device .. ":" .. info.inode
-          if frame.ancestors[id] then
+          -- (an inode of 0 is an identity the system could not give, as on Windows: it names no directory twice)
+          local id = info.inode ~= 0 and (info.device .. ":" .. info.inode) or false
+          if id and frame.ancestors[id] then
             entry.err = ("fs.walk: %s: a link to one of its own ancestors"):format(p)
             entry.code = "loop"
           else
@@ -1218,7 +1219,7 @@ function fs.walk(dir, opts)
             if children then
               pending[entry] = {
                 children = children,
-                ancestors = setmetatable({ [id] = true }, { __index = frame.ancestors }),
+                ancestors = setmetatable(id and { [id] = true } or {}, { __index = frame.ancestors }),
               }
               last = entry
             else

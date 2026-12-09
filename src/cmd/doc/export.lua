@@ -60,9 +60,30 @@ function export.json(m)
   return encode(copy, 0, false) .. "\n"
 end
 
+-- The base of a module's or a type's file name.
+local function base_of(name)
+  return (name:gsub("[^%w%._@-]", "_"))
+end
+
+-- The names that differ from another only in case: on Windows and macOS `User.md` and `user.md` are one file, so the
+-- one with capitals is written `User.case.md` (the site's pages do the same).
+local function folded_names(m)
+  local seen, folded = {}, {}
+  for _, list in ipairs({ m.modules or {}, m.types or {} }) do
+    for _, item in ipairs(list) do
+      local base = base_of(item.name)
+      local key = base:lower()
+      if seen[key] and seen[key] ~= base then folded[key] = true end
+      seen[key] = seen[key] or base
+    end
+  end
+  return folded
+end
+
 -- A module's or a type's file name.
-local function file_of(name)
-  local base = name:gsub("[^%w%._@-]", "_")
+local function file_of(name, folded)
+  local base = base_of(name)
+  if folded and folded[base:lower()] and base ~= base:lower() then base = base .. ".case" end
   -- `index.md` is the overview's: a module named index gets `index.module.md`.
   if base == "index" then base = "index.module" end
   return base .. ".md"
@@ -76,7 +97,8 @@ end
 ---@param opts? {file_of?: fun(name: string): string} how a module's or type's file is named (the site's own)
 ---@return table<string, string>
 function export.markdown(m, title, opts)
-  local file_of = opts and opts.file_of or file_of
+  local folded = folded_names(m)
+  local file_of = opts and opts.file_of or function(name) return file_of(name, folded) end
   local owner = {}
   for _, mod in ipairs(m.modules) do
     owner[mod.name] = mod.name

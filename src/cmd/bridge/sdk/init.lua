@@ -331,7 +331,7 @@ end
 local function alive(dir)
   local text = read_file(dir .. "/pid")
   local pid, start
-  if text then pid, start = text:match("^(%d+) (%d+)") end
+  if text then pid, start = text:match("^(%d+) (.+)$") end
   if not pid then return false end
   if WINDOWS then return pid_running(pid) end
   return starttime(pid) == start

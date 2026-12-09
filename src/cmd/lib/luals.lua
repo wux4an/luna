@@ -616,7 +616,9 @@ function luals.serve(settings, opts)
     fs.remove(run, { recursive = true })
     return nil, write_err
   end
-  local child, spawn_err = process.spawn({ binary(home), "--configpath=" .. config,
+  -- (Windows: LuaLS matches the settings file against the path its watcher reports, which has backslashes)
+  local watched = package.config:sub(1, 1) == "\\" and config:gsub("/", "\\") or config
+  local child, spawn_err = process.spawn({ binary(home), "--configpath=" .. watched,
       "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. (opts and opts.locale or "en-us"),
       -- The plugin is luna's own (the settings file names it over any
       -- .luarc.json): LuaLS would ask the editor to trust it, every session.

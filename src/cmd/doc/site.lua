@@ -231,6 +231,12 @@ local function words_of(text, out)
   return out
 end
 
+-- A word's first letter, as the browser's `charAt(0)` gives it: the whole UTF-8 character, never a lone byte (a part
+-- named by half a character is no file name on macOS or Windows).
+local function first_letter(word)
+  return word:match("^[%z\1-\127\194-\244][\128-\191]*") or word:sub(1, 1)
+end
+
 ---The search index of a site's `entries` (each `{n, k, h, s}`: name,
 ---kind, link, summary, and as they apply `i`/`o` (a function's parameter
 ---and return types), `w` (@keyword words), `x` (the docs' text), `d`
@@ -257,7 +263,7 @@ function site.search_files(entries, parents, texts)
     for word in pairs(found) do list[#list + 1] = word end
     table.sort(list)
     for _, word in ipairs(list) do
-      local letter = word:sub(1, 1)
+      local letter = first_letter(word)
       letters[letter] = letters[letter] or {}
       local ids = letters[letter][word]
       if not ids then
@@ -319,7 +325,7 @@ function site.guide_search(lang, entries, texts)
     for word in pairs(words_of(e.x or "")) do list[#list + 1] = word end
     table.sort(list)
     for _, word in ipairs(list) do
-      local letter = word:sub(1, 1)
+      local letter = first_letter(word)
       letters[letter] = letters[letter] or {}
       letters[letter][word] = letters[letter][word] or {}
       local ids = letters[letter][word]

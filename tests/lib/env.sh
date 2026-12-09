@@ -49,3 +49,10 @@ run_item() {
         sh "$script" "$@"
     fi
 }
+
+# physical_dir <dir>: the directory's real path as luna prints paths (macOS's /var is /private/var; on Windows, C:/Users/...
+# and not MSYS's /tmp/...).
+physical_dir() {
+    _dir="$(cd "$1" && pwd -P)"
+    if command -v cygpath >/dev/null 2>&1; then cygpath -m "$_dir"; else printf '%s\n' "$_dir"; fi
+}

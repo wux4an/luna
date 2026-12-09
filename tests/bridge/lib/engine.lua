@@ -7,6 +7,8 @@ local process = require("@std.process")
 
 local engine = {}
 
+local windows_text = env.os == "windows"
+
 engine.LUNA = os.getenv("LUNA") or assert(env.executable())
 
 local compiled
@@ -49,7 +51,12 @@ function engine.run(args, opts)
   for _, arg in ipairs(args) do cmd[#cmd + 1] = arg end
   local vars = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR") }
   for key, value in pairs(opts.vars or {}) do vars[key] = value end
-  return assert(process.run(cmd, { cwd = opts.cwd, env = vars, clear_env = true, timeout = opts.timeout or 30 }))
+  local result = assert(process.run(cmd, { cwd = opts.cwd, env = vars, clear_env = true, timeout = opts.timeout or 30 }))
+  if windows_text then
+    -- (a Lua built for Windows writes lines with CRLF)
+    result.stdout, result.stderr = result.stdout:gsub("\r\n", "\n"), result.stderr:gsub("\r\n", "\n")
+  end
+  return result
 end
 
 return engine

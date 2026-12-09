@@ -137,7 +137,7 @@ end
 function host.alive(dir)
   local text = fs.read(dir .. "/pid")
   local pid, start
-  if text then pid, start = text:match("^(%d+) (%d+)") end
+  if text then pid, start = text:match("^(%d+) (.+)$") end
   return pid ~= nil and host.process_alive(pid, start)
 end
 
@@ -289,7 +289,7 @@ function host.serve(opts)
   end
 
   local function accept(line)
-    local token_in, id, version, pid, start = line:match("^(%x+) (%x+) (%S+) (%d+) (%d+)$")
+    local token_in, id, version, pid, start = line:match("^(%x+) (%x+) (%S+) (%d+) (.+)$")
     if not token_in or token_in ~= token or #id < 8 or #id > 32 then
       log("refused a connection")
       return
