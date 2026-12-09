@@ -674,10 +674,14 @@ local function socket_wait(self, mode, deadline, func)
   return ready, message, code
 end
 
+-- (Windows: shutdown does nothing to a listening socket, which would go on accepting connections: it is closed at once,
+-- and the poller wakes what waits on it because the handle is invalid)
+local IS_WINDOWS = package.config:sub(1, 1) == "\\"
+
 local function close_socket(self)
   if self.closed then return end
   self.closed = true
-  if (self.waiters or 0) > 0 then
+  if (self.waiters or 0) > 0 and not IS_WINDOWS then
     self.sock:shutdown("both")
   else
     self.sock:close()
@@ -1991,8 +1995,6 @@ end
 
 -- A Unix socket file's absolute path (a relative one names another file
 -- after a chdir).
-local IS_WINDOWS = package.config:sub(1, 1) == "\\"
-
 local function absolute(path)
   if path:sub(1, 1) == "/" or path:sub(1, 1) == "\\" or path:match("^%a:[/\\]") then return path end
   local cwd = core.getcwd()

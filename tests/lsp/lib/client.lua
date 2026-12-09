@@ -262,7 +262,12 @@ function client.processes(text)
     pattern = "^%s*(%d+)%s+(.*)$"
   end
   local result = process.run(cmd, { clear_env = true, env = { SYSTEMROOT = os.getenv("SYSTEMROOT") }, timeout = 60 })
-  if not result or result.code ~= 0 then error("cannot list the processes: " .. tostring(result and result.stderr)) end
+  if not result or result.code ~= 0 then
+    error(("cannot list the processes: %s (exit %s, timed out: %s, %.1f s)\n%s%s"):format(
+      tostring(result and result.stderr), tostring(result and result.code), tostring(result and result.timed_out),
+      result and result.duration or 0, tostring(result and result.stdout):sub(1, 300),
+      tostring(result and result.signal or "")))
+  end
   -- (a command line spells a path as it was given: either slash)
   local function plain(value) return (value:gsub("\\", "/"):lower()) end
   local wanted = plain(text)

@@ -1097,6 +1097,9 @@ local function exchange(self, req, deadline)
     local function close() entry.conn:close() end
     local ok
     ok, message, code = send_request(req, entry, deadline)
+    -- (a write to a connection that the server closed can fail itself, as on Windows, where the reset has arrived
+    -- already: no byte of an answer came either, though `reader.received` still says what the last response did)
+    local not_sent = not ok
     local response
     if ok then
       local reader = entry.reader
@@ -1154,7 +1157,7 @@ local function exchange(self, req, deadline)
     -- byte of a response came, so the request goes again on a new
     -- connection, when sending it twice is safe (an idempotent method,
     -- or an Idempotency-Key: review, a POST was sent twice).
-    local stale = reused and not entry.reader.received and (code == "closed" or code == "reset")
+    local stale = reused and (not_sent or not entry.reader.received) and (code == "closed" or code == "reset")
     local safe = IDEMPOTENT[req.method] or req.headers["idempotency-key"] ~= nil
     if not (stale and safe and req.replayable and attempt == 1) then return fail("fetch", message, code) end
   end
