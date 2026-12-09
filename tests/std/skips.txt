@@ -112,3 +112,41 @@ windows fs_test | metadata > stat of a directory, a device and special mode bits
 windows fs_test | moving and copying > copy a tree with preserve and overwrite | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
 windows fs_test | moving and copying > symlink, readlink, link | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
 windows archive_test | review > a file whose size is not what stat said is invalid, in both writers | the test reads /proc/self/status (a file that says 0 bytes and holds more), which only Linux has
+windows archive_test | @std.archive > extract and list, either format | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows color_test | the terminal's background > asked to the terminal (OSC 11) | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows fs_test | directories > list: names sorted bytewise, without . and .. | NTFS is case-insensitive (as the default APFS volume is): "B" and "b" name one file (measured: the second name is missing from the listing)
+windows fs_test | named pipes > mkfifo makes a pipe, fifo opens it and never blocks | a Windows named pipe joins a server end to a client end: the two ends opened in one process do not hear each other as a POSIX FIFO does (measured: write answers 0 bytes before a client connects)
+windows fs_test | named pipes > a full pipe takes nothing more, and the other end sees what was written | a Windows named pipe joins a server end to a client end, and has no POSIX mode (measured: expected "640", got "600")
+windows process_test | run > a program killed by a signal | a Windows process ends with an exit code, never with a signal: there is no signal name to report
+windows process_test | programs and PATH > PATH lookup and which | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows process_test | programs and PATH > a missing program is not_found; a file that is not executable, permission | Windows has no execute permission: a file that is not a program fails with ERROR_BAD_EXE_FORMAT (code io), not permission
+windows process_test | timeouts > grace: KILL after TERM is ignored | the test compiles a C program that ignores SIGTERM and waits with pause(): Windows has no SIGTERM to ignore, kill ends the process
+windows process_test | spawn > signal_number: any signal, also those without a name in a table | Windows has no POSIX signal numbers (measured: signal 31 has no name there)
+windows process_test | Ctrl-C ends Luna and every child, with or without a timeout | the test kills a process group by a negative pid (process.kill(-pid)), which Windows has not: its groups are job objects
+windows process_test | passed descriptors > files: the child has them as 3, 4… | passing descriptors to a program is not available on Windows
+windows signal_test | in this process > a handler runs before the statement after the signal | Windows has no USR1 or USR2 signals: @std.signal knows INT, QUIT, HUP and TERM there
+windows signal_test | in this process > on returns the previous disposition; restore puts it back | Windows has no USR1 or USR2 signals: @std.signal knows INT, QUIT, HUP and TERM there
+windows signal_test | in this process > an error in a handler propagates from the interrupted code | Windows has no USR1 or USR2 signals: @std.signal knows INT, QUIT, HUP and TERM there
+windows signal_test | in this process > signals received in a coroutine run when the main thread resumes, in a fixed order | Windows has no USR1 or USR2 signals: @std.signal knows INT, QUIT, HUP and TERM there
+windows signal_test | in this process > the program's own debug hook is kept | Windows has no USR1 or USR2 signals: @std.signal knows INT, QUIT, HUP and TERM there
+windows signal_test | in this process > names | Windows has no USR1 or USR2 signals: @std.signal knows INT, QUIT, HUP and TERM there
+windows signal_test | children > INT stops a long computation within milliseconds | process.kill ends a Windows process at once (TerminateProcess): it has no INT or TERM for a child's handler to take
+windows signal_test | children > TERM: the handler cleans up and exits with its code | process.kill ends a Windows process at once (TerminateProcess): it has no INT or TERM for a child's handler to take
+windows signal_test | children > INT during a sleep is handled when the sleep returns | process.kill ends a Windows process at once (TerminateProcess): it has no INT or TERM for a child's handler to take
+windows signal_test | children > a handled signal does not break a blocking read | Windows has no USR1 or USR2 signals: @std.signal knows INT, QUIT, HUP and TERM there
+windows tty_test | on a pseudo-terminal > is_terminal and size | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows tty_test | on a pseudo-terminal > raw mode reads keys one by one, without echo, and restores the terminal | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows tty_test | on a pseudo-terminal > read_key joins a sequence that a read cut | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows tty_test | on a pseudo-terminal > a lone Escape is still a key | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows tty_test | on a pseudo-terminal > read_key times out | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows tty_test | on a pseudo-terminal > with @std.async, read_key in a task lets the others run | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows tty_test | on a pseudo-terminal > the terminal is restored after an error | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows tty_test | on a pseudo-terminal > TERM restores the terminal and ends the program | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows tty_test | on a pseudo-terminal > INT restores the terminal and ends the program | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows tty_test | on a pseudo-terminal > HUP restores the terminal and ends the program | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows tty_test | on a pseudo-terminal > a handler of the program still runs, after the terminal is restored | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows tty_test | on a pseudo-terminal > on_resize | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows tty_test | on a pseudo-terminal > styles and hyperlinks on a terminal | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows tty_test | on a pseudo-terminal > cursor position | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+macos fs_test | errors carry their code > no permission is permission | writing to / answers read_only on macOS: its root is the sealed, read-only system volume (measured: expected "permission", got "read_only")
+macos fs_test | directories > list: names sorted bytewise, without . and .. | the default APFS volume is case-insensitive: "B" and "b" name one file (measured: the second name is missing from the listing)

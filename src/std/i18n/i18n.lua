@@ -188,6 +188,17 @@ function i18n.locale(getenv)
   return forms(tag)
 end
 
+-- A value as text: tostring, except that a NaN or an infinity read the same on every system (Windows spells them
+-- "-nan(ind)" and "1.#INF").
+local function show(value)
+  if type(value) == "number" then
+    if value ~= value then return "nan" end
+    if value == math.huge then return "inf" end
+    if value == -math.huge then return "-inf" end
+  end
+  return tostring(value)
+end
+
 -- {name} replaced by tostring(values[name]) when it has one; {{ and }}
 -- are braces; anything else is left as written.
 -- One pass, so a value is never read again as a placeholder or a brace.
@@ -207,7 +218,7 @@ local function fill(text, values)
       out[#out + 1], pos = pair:sub(1, 1), at + 2
     elseif name then
       local value = values and values[name]
-      out[#out + 1] = value == nil and "{" .. name .. "}" or tostring(value)
+      out[#out + 1] = value == nil and "{" .. name .. "}" or show(value)
       pos = at + #name + 2
     else
       out[#out + 1], pos = text:sub(at, at), at + 1

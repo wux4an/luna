@@ -609,6 +609,13 @@ static inline char *luna_wgetcwd(char *unused, size_t unused_size) {
         errno = ENOMEM;
     }
     free(wide);
+    /* (as a POSIX getcwd does: the directory as it is on disk, long names and links resolved, not as it was spelled
+     * to chdir: `RUNNER~1` is `runneradmin`) */
+    char *canonical = out ? luna_wrealpath(out, NULL) : NULL;
+    if (canonical) {
+        free(out);
+        out = canonical;
+    }
     return out;
 }
 #undef getcwd
