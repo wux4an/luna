@@ -325,7 +325,7 @@ test.describe("clients", function()
       local started = os.time()
       local result = p:engine([[
         local luna = require("luna")
-        luna.config{ timeout = 2 }
+        luna.config{ timeout = 2, sleep = sleep }
         print(pcall(luna.std.path.join, "a"))
       ]], { timeout = 30 })
       local elapsed = os.time() - started
@@ -335,7 +335,8 @@ test.describe("clients", function()
       test.eq(result.code, 0, result.stderr)
       test.ok(result.stdout:find("did not start", 1, true) or result.stdout:find("did not answer", 1, true),
         result.stdout)
-      -- (the engine's own CPU time, as the system counts it: its os.clock is the wall time on Windows)
+      -- (the engine's own CPU time, as the system counts it: its os.clock is the wall time on Windows; the engine
+      -- gives the SDK the sleep it has, as an engine on Windows should)
       test.ok(result.cpu < 0.5, ("the engine used %.2f s of CPU while it waited %.1f s"):format(result.cpu,
         result.duration))
       test.ok(elapsed <= 12)

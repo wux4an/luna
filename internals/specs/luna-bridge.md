@@ -347,3 +347,13 @@ tests/bridge/                  unit (wire, scan) and end to end: a plain Lua 5.1
     connected, so the box sends its welcome from a task of its own: a client that never opens its answer pipe (the
     malformed frames test) is still read, judged and dropped. The `--dev` generation file is written again when a
     box is reading it (Windows refuses the replacement), and a box that cannot read it keeps the last generation.
+21. **The SDK waits with the engine's sleep** (2026-12-09). Core Lua on Windows cannot wait: `cmd`'s sleeps are whole
+    seconds, `ping -w` costs a `cmd` and a `ping` per tick (and flashes a console window in an engine with a window,
+    LÖVE), and the clock-reading loop the SDK had keeps a core busy. `luna.config{ sleep = fn }` takes the engine's
+    own sleep (`love.timer.sleep`, a package's `engine.lua` sets it) and the SDK uses it on every system. Without one,
+    POSIX keeps `os.execute("sleep …")` and Windows keeps the clock-reading loop (the least bad option: it spawns
+    nothing; a longer polling interval would not lessen the spin, so it is not used), which the guide states. The
+    test engine has a `sleep` of its own (a C function the stand-in's `lua.c` is given) and passes it, so the check
+    that waiting is not a busy loop reads the engine's CPU time on every system: `@std.process` results carry
+    `cpu` (user plus system seconds: `wait4`'s rusage, `GetProcessTimes`), because `os.clock` is the wall time on
+    Windows.

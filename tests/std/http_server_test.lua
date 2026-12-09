@@ -229,8 +229,9 @@ test.describe("shutdown", function()
     local _, message, code = client.fetch(base .. "/slow")
     local direct, direct_message, direct_code = net.tcp.connect("127.0.0.1", port, { timeout = 3 })
     if direct then direct:close() end
-    test.eq(code, "refused", ("%s (a direct connect: %s, %s)"):format(tostring(message), tostring(direct_message),
-      tostring(direct_code)))
+    local _, _, unpooled = client.new({ pool = { per_host = 0 } }):fetch(base .. "/slow")
+    test.eq(code, "refused", ("%s (a direct connect: %s, %s; a client with no pool: %s)"):format(tostring(message),
+      tostring(direct_message), tostring(direct_code), tostring(unpooled)))
   end)
 end)
 

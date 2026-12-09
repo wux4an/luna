@@ -27,7 +27,6 @@
 #include <ws2tcpip.h>
 #include <afunix.h>
 #include <iphlpapi.h>
-#include <mstcpip.h>
 #include <windows.h>
 #endif
 
@@ -1007,20 +1006,6 @@ static int sock_connect(lua_State *L) {
         return closed(L);
     struct sockaddr_storage address;
     socklen_t len = to_sockaddr(L, sock, 2, &address);
-#ifdef _WIN32
-    /* Windows sends a connect's SYN again, 500 ms apart, after a refusal: a closed loopback port took 2 s to say so
-     * (measured: three refused connects took 6 s). Nothing is lost on the loopback, so one SYN is all it needs. */
-    if (sock->family == AF_INET || sock->family == AF_INET6) {
-        int loopback = address.ss_family == AF_INET
-            ? (ntohl(((struct sockaddr_in *)&address)->sin_addr.s_addr) >> 24) == 127
-            : IN6_IS_ADDR_LOOPBACK(&((struct sockaddr_in6 *)&address)->sin6_addr);
-        if (loopback) {
-            TCP_INITIAL_RTO_PARAMETERS rto = {TCP_INITIAL_RTO_UNSPECIFIED_RTT, 0};
-            DWORD returned = 0;
-            WSAIoctl((SOCKET)sock->fd, SIO_TCP_INITIAL_RTO, &rto, sizeof rto, NULL, 0, &returned, NULL, NULL);
-        }
-    }
-#endif
     while (connect(sock->fd, (struct sockaddr *)&address, len) != 0) {
         if (errno == EINTR)
             continue;

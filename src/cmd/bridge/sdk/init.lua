@@ -228,20 +228,23 @@ end
 
 -- Where the host is -------------------------------------------------------------------------------------
 
-local settings = { server = "auto", luna = nil, timeout = 10, root = nil, dir = nil, bin = nil }
+local settings = { server = "auto", luna = nil, timeout = 10, root = nil, dir = nil, bin = nil, sleep = nil }
 local ROOT = nil -- `luna bridge init` writes the project's directory here
 
 --- Configures the SDK; call it before the first call.
----@param options table `server` ("auto" or "attach"), `luna` (the path of luna), `timeout` (seconds), `root` (the project), `dir` (the host's directory)
+---@param options table `server` ("auto" or "attach"), `luna` (the path of luna), `timeout` (seconds), `root` (the project), `dir` (the host's directory), `sleep` (a function that waits that many seconds without using the CPU: the engine's own, such as `love.timer.sleep`)
 function luna.config(options)
   for key, value in pairs(options or {}) do
-    if settings[key] == nil and key ~= "luna" and key ~= "root" and key ~= "dir" and key ~= "bin" then
+    if settings[key] == nil and key ~= "luna" and key ~= "root" and key ~= "dir" and key ~= "bin" and key ~= "sleep" then
       error("[luna] config: unknown option " .. tostring(key), 2)
     end
     settings[key] = value
   end
   if settings.server ~= "auto" and settings.server ~= "attach" then
     error('[luna] config: server must be "auto" or "attach"', 2)
+  end
+  if settings.sleep ~= nil and type(settings.sleep) ~= "function" then
+    error("[luna] config: sleep must be a function of seconds", 2)
   end
 end
 
@@ -492,21 +495,22 @@ local conn
 local answers, callbacks, exposed = {}, {}, {}
 local next_id, next_callback = 0, 0
 
+-- Waits `seconds`. The engine's own sleep (`luna.config{sleep = ...}`) is used on every system. Without one, POSIX has
+-- `sleep`; Windows has no way to wait from core Lua (cmd's sleeps are whole seconds, and a process per tick would
+-- flash a console window in a GUI engine), so the clock is read until the time is gone: it costs a core while it waits,
+-- which is why an engine on Windows should give a `sleep`.
 local function pause(seconds)
-  if WINDOWS then
-    -- (cmd has no sleep that is short enough, but `ping` waits as long as it is told for a reply that never comes
-    -- from a documentation address; os.clock is the wall time there, and what the ping did not wait is read away)
+  if settings.sleep then
+    settings.sleep(seconds)
+  elseif WINDOWS then
     local stop = os.clock() + seconds
-    if os.execute then
-      os.execute(format("ping -n 1 -w %d 192.0.2.1 >NUL 2>&1", math.max(1, math.floor(seconds * 1000))))
-    end
     while os.clock() < stop do end
   elseif os.execute then
     os.execute("sleep " .. format("%.2f", seconds) .. " 2>/dev/null")
   end
 end
 
--- Polls `predicate` with a pause that grows to 0.2 s (a sleep, not a busy loop), for `timeout` seconds.
+-- Polls `predicate` with a pause that grows to 0.2 s, for `timeout` seconds.
 local function wait_for(predicate, what)
   local timeout = settings.timeout or 10
   local started, waited, step = os.time(), 0, 0.02
@@ -515,7 +519,7 @@ local function wait_for(predicate, what)
     if value then return value end
     if waited >= timeout or os.time() - started > timeout + 1 then error("[luna] " .. what, 0) end
     pause(step)
-    if os.execute then waited = waited + step end
+    if os.execute or settings.sleep then waited = waited + step end
     step = math.min(step * 2, 0.2)
   end
 end

@@ -36,17 +36,45 @@ function engine.lua()
   local cache = os.getenv("LUNA_CACHE_DIR") or assert(fs.temp_dir())
   local dir = cache .. "/bridge-engine"
   local windows = env.os == "windows"
-  local path = dir .. "/lua51" .. (windows and ".exe" or "")
+  local path = dir .. "/lua51s" .. (windows and ".exe" or "")
   if not fs.is_file(path) then
     assert(fs.mkdir(dir, { parents = true }))
-    local sources = {}
+    -- (the engine has a `sleep(seconds)` of its own, as a real one does: the SDK is given it with luna.config{sleep})
+    local main = assert(fs.read("deps/lua-5.1.5/src/lua.c"))
+    local shim = [[
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <time.h>
+#endif
+static int l_sleep(lua_State *L) {
+  double seconds = luaL_checknumber(L, 1);
+#ifdef _WIN32
+  Sleep((DWORD)(seconds * 1000));
+#else
+  struct timespec at = {(time_t)seconds, (long)((seconds - (time_t)seconds) * 1e9)};
+  nanosleep(&at, NULL);
+#endif
+  return 0;
+}
+static int pmain (lua_State *L) {
+  lua_pushcfunction(L, l_sleep);
+  lua_setglobal(L, "sleep");
+  return pmain_(L);
+}
+]]
+    local at = assert(main:find("static int pmain (lua_State *L) {", 1, true))
+    main = main:sub(1, at - 1) .. "static int pmain_ (lua_State *L);\n" .. shim ..
+      main:sub(at):gsub("static int pmain %(lua_State %*L%) {", "static int pmain_ (lua_State *L) {", 1)
+    assert(fs.write(dir .. "/lua_sleep.c", main))
+    local sources = { dir .. "/lua_sleep.c" }
     for _, name in ipairs(assert(fs.list("deps/lua-5.1.5/src"))) do
-      if name:match("%.c$") and name ~= "luac.c" and name ~= "print.c" then
+      if name:match("%.c$") and name ~= "luac.c" and name ~= "print.c" and name ~= "lua.c" then
         sources[#sources + 1] = "deps/lua-5.1.5/src/" .. name
       end
     end
     local temp = windows and (dir .. "/lua51-" .. tostring(env.pid()) .. ".exe") or (path .. "." .. tostring(env.pid()))
-    local cmd = { engine.LUNA, "cc", "-O1", "-w", "-o", temp }
+    local cmd = { engine.LUNA, "cc", "-O1", "-w", "-Ideps/lua-5.1.5/src", "-o", temp }
     if not windows then cmd[#cmd + 1] = "-DLUA_USE_POSIX" end
     for _, source in ipairs(sources) do cmd[#cmd + 1] = source end
     local result = assert(process.run(cmd, { timeout = 240 }))
