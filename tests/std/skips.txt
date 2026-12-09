@@ -153,3 +153,5 @@ windows sandbox_test | limits > interrupt: a signal handler of @std.signal stops
 windows sandbox_test | limits > busy: a handler cannot start a call of the running box | Windows has no USR1 or USR2 signals
 windows sandbox_test | async in a box > wait_readable stops with an interrupt | Windows has no USR1 or USR2 signals
 windows tls_test | client options > SSLKEYLOGFILE: NSS key log lines, only when set, readable by the owner only | no POSIX links, modes or file names here: expected "600", got "666"
+windows net_test | Unix > mode, a stale socket file replaced, anything else left alone | no POSIX links, modes or file names here: expected "600", got "666"
+windows net_test | found by the second review > a live socket is never taken over | Windows has AF_UNIX streams only: the datagram probe of net.unix.bind is an error there (measured: address family not supported by protocol)

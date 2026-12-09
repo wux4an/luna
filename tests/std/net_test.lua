@@ -739,8 +739,8 @@ test.describe("found by the second review", function()
     async.sleep(0.05)
     local started = async.now()
     local wrote, message, code = conn:write("y", { timeout = 0.2 })
-    assert(code == "timeout", ("write answered %s, %s, %s after %.2f s"):format(tostring(wrote), tostring(message),
-      tostring(code), async.now() - started))
+    assert(code == "timeout", ("write answered %s, %s, %s after %.2f s; the 64 MiB write is done: %s"):format(
+      tostring(wrote), tostring(message), tostring(code), async.now() - started, tostring(stuck:done())))
     assert(async.now() - started < 1)
     stuck:cancel()
     pcall(stuck.wait, stuck)
