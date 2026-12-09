@@ -54,7 +54,7 @@ local bytes = {}
 --- Packs `...` into a string, in the format `fmt` of Lua 5.3.
 ---
 --- Options: `<`, `>` and `=` set the endianness; `![n]` sets the alignment; `b`/`B`,
---- `h`/`H`, `i[n]`/`I[n]` (1 to 16 bytes), `l`/`L`, `j`/`J` (64 bits), `T`, `f`,
+--- `h`/`H`, `i[n]`/`I[n]` (1 to 16 bytes), `l`/`L` and `j`/`J` (64 bits on every system), `T`, `f`,
 --- `d` and `n` are the numbers; `s[n]` is a string with an `n`-byte length, `z` a
 --- zero-terminated string, `x` a padding byte and `Xop` an alignment to `op`.
 ---

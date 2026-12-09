@@ -1,5 +1,6 @@
 -- @std.fs (internals/specs/std-fs.md). Runs with `luna test` and as a built
 -- binary (tests/std/binaries.sh), so it only uses @std and the Lua stdlib.
+local env = require("@std.env")
 local fs = require("@std.fs")
 local test = require("@std.test")
 
@@ -604,8 +605,9 @@ end)
 test.describe("paths on disk", function()
   test("absolute", function()
     local cwd = fs.absolute(".")
-    test.eq(cwd:sub(1, 1), "/")
-    test.eq(fs.absolute("a/../b"), (cwd == "/" and "" or cwd) .. "/b")
+    local drive = env.os == "windows" and cwd:match("^%a:") or "" -- (a Windows path starts with its drive)
+    test.eq(cwd:sub(#drive + 1, #drive + 1), "/")
+    test.eq(fs.absolute("a/../b"), (cwd:sub(-1) == "/" and cwd or cwd .. "/") .. "b")
     test.eq(fs.absolute("/x/../y"), "/y")
   end)
 
@@ -631,9 +633,12 @@ test.describe("paths on disk", function()
 end)
 
 -- fs.watch, with every backend: the same changes must give the same events.
+-- ("native" is the system's own: inotify on Linux, ReadDirectoryChangesW on Windows, where the backend is named
+-- `notify`; macOS has none and polls)
+local NATIVE = env.os == "linux" and "inotify" or "notify"
 local WATCH_BACKENDS = {
-  { name = "poll", opts = { poll = 0.02 } },
-  { name = "inotify", opts = {} },
+  { name = "poll", backend = "poll", opts = { poll = 0.02 } },
+  { name = "native", backend = NATIVE, opts = {} },
 }
 
 -- The next batch of events, as "kind path-relative-to-dir" strings.
@@ -658,7 +663,7 @@ for _, backend in ipairs(WATCH_BACKENDS) do
   test.describe("watch (" .. backend.name .. ")", function()
     test("the backend", sandbox(function(at, dir)
       local w = watch(dir)
-      test.eq(w.backend, backend.name)
+      test.eq(w.backend, backend.backend)
       w:close()
     end))
 

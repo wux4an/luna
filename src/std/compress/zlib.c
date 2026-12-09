@@ -24,6 +24,13 @@
 
 enum { GZIP, ZLIB, DEFLATE };
 
+/* A stream's state: zlib's, and the gzip header it keeps a pointer to (the z_stream comes first: the state is also a
+ * `z_stream *`). */
+typedef struct {
+    z_stream z;
+    gz_header head;
+} ZState;
+
 static int window_bits(int kind) {
     return kind == GZIP ? 15 + 16 : kind == ZLIB ? 15 : -15;
 }
@@ -82,19 +89,24 @@ static int zlib_stream(lua_State *L) {
     int level = (int)luaL_optinteger(L, 3, 6);
     Stream *s = stream_new(L, compress, zlib_step, zlib_destroy);
     s->kind = kind;
-    z_stream *z = calloc(1, sizeof *z);
-    if (!z)
+    /* (zlib keeps the header it is given until it has written it: it lives with the stream) */
+    ZState *zs = calloc(1, sizeof *zs);
+    if (!zs)
         return luaL_error(L, "compress: out of memory");
-    int r = compress
-                /* gzip's header: no name, no time (0), OS "Unix" on every
-                 * target: the same bytes everywhere. */
-                ? deflateInit2(z, level, Z_DEFLATED, window_bits(kind), 8, Z_DEFAULT_STRATEGY)
-                : inflateInit2(z, window_bits(kind));
+    z_stream *z = &zs->z;
+    int r = compress ? deflateInit2(z, level, Z_DEFLATED, window_bits(kind), 8, Z_DEFAULT_STRATEGY)
+                     : inflateInit2(z, window_bits(kind));
+    if (r == Z_OK && compress && kind == GZIP) {
+        /* gzip's header: no name, no time (0), OS "Unix" on every target (zlib would write the system's own code: 10
+         * on Windows, 19 on macOS): the same bytes everywhere. */
+        zs->head.os = 3;
+        r = deflateSetHeader(z, &zs->head);
+    }
     if (r != Z_OK) {
-        free(z);
+        free(zs);
         return luaL_error(L, "compress: %s", r == Z_MEM_ERROR ? "out of memory" : "cannot start the stream");
     }
-    s->state = z;
+    s->state = zs;
     s->ready = 1;
     return 1;
 }

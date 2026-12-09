@@ -1,103 +1,55 @@
-# The tests of tests/std that a system cannot pass yet, by name, with the reason (tests/std/binaries.sh turns their
-# failure into a skip that prints it; any other failure still fails the run). One line each:
+# The tests of tests/std that a system cannot pass, by name, with the reason (tests/std/binaries.sh turns their failure
+# into a skip that prints it; any other failure still fails the run). One line each:
 #   <system> <test file without .lua> | <test name as printed after the cross> | <reason>
-# `windows` entries come from running the binaries (under Wine and on windows-latest): files have no POSIX modes or
-# links there, an open file cannot be removed, the C runtime's `long` is 32 bits, and the tests spell paths with /tmp.
-# The host port (phase 5b of internals/specs/release-pipeline.md) is where they are fixed or rewritten.
+# A line is for a concept the system does not have (POSIX modes and symbolic links on Windows, USR1 and USR2, passing
+# descriptors, AF_UNIX datagrams, /proc), or a measured difference of the system, and says which. A difference luna can
+# hide is fixed in luna, not listed (phase 5b, stage 5 of internals/specs/release-pipeline.md: UTF-8 names, error codes,
+# times, time zones and the C library's limits on Windows are fixed there).
 
-windows archive_test | tar writer > round trips: files, directories, links, long names, modes and times | differs on Windows: at [11].mtime: expected 1099511627776, got -2147483648
-windows archive_test | tar writer > to a path (compression from its extension) and to a stream | differs on Windows: fs.remove: <tmp>/out.tar.gz: permission denied
-windows archive_test | tar writer > add_file: a file, a directory, a symlink (or what it points to) | no POSIX links, modes or file names here: fs.symlink: <tmp>/l: function not implemented
-windows archive_test | zip writer > to a path and to a stream; an abandoned writer leaves nothing | differs on Windows: fs.remove: <tmp>/out.zip: permission denied
-windows archive_test | zip writer > add_file: a file, a directory, a symlink | no POSIX links, modes or file names here: fs.symlink: <tmp>/l: function not implemented
-windows archive_test | extraction > a tar and a zip land as the tools wrote them | differs on Windows: fs.mkdir: <tmp>/dest/ñandú: no such file or directory
-windows archive_test | extraction > links that stay inside are fine; a link through a link is not | no POSIX links, modes or file names here: fs.symlink: <tmp>/dest/dir/link: function not implemented
-windows archive_test | extraction > what is already on disk: links out, dangling links, overwrite | no POSIX links, modes or file names here: fs.symlink: <tmp>/dest/cfg: function not implemented
-windows archive_test | extraction > modes without setuid or group/other write; devices skipped and reported | differs on Windows: fs.touch: <tmp>/dest/sticky: permission denied
-windows archive_test | extraction > read-only directories still receive their children | differs on Windows: fs.touch: <tmp>/dest/ro: permission denied
-windows archive_test | extraction > skip_unsafe, links, filter | no POSIX links, modes or file names here: fs.symlink: <tmp>/any/passwd: function not implemented
-windows archive_test | extraction > a zip made on DOS: backslashes are separators there, characters elsewhere | differs on Windows: at [1]: expected "..\\evil.txt", got nil
-windows archive_test | @std.archive > extract and list, either format | differs on Windows: fs.mkdir: <tmp>/dest/ñandú: no such file or directory
-windows archive_test | @std.archive > create: a tree, in walk order, with links kept | no POSIX links, modes or file names here: fs.symlink: <tmp>/proj/src/entry.lua: function not implemented
-windows archive_test | @std.archive > create is reproducible with mtime, from any path | no POSIX links, modes or file names here: fs.symlink: <tmp>/one/src/entry.lua: function not implemented
-windows archive_test | @std.archive > create skips its own output; paths outside base raise; failure leaves nothing | no POSIX links, modes or file names here: fs.symlink: <tmp>/p/src/entry.lua: function not implemented
-windows archive_test | review > a link on disk to outside: nothing is created through it | no POSIX links, modes or file names here: fs.symlink: <tmp>/dest/a: function not implemented
-windows archive_test | review > later entries win over a symlink of the same name | differs on Windows: fs.touch: <tmp>/dest/x: permission denied
-windows archive_test | review > create never holds its output, however its path is spelled | no POSIX links, modes or file names here: fs.symlink: <tmp>/src/src/entry.lua: function not implemented
-windows archive_test | review > create leaves nothing when a writer raises | no POSIX links, modes or file names here: fs.symlink: <tmp>/p/src/entry.lua: function not implemented
-windows bytes_test | pack/unpack (Lua 5.3's tpack.lua) > sizes | differs on Windows: at [3]: expected 8, got 4
-windows compress_test | gzip > its header carries no time or name | differs on Windows: at [10]: expected 3, got 10
-windows datetime_test | the calendar > agrees with @std.time over the whole range | differs on Windows: time.date: time 78622179618 out of range
-windows env_test | variables > a default for unset variables; an empty value is a value | differs on Windows: expected "", got "8080"
-windows env_test | directory and platform > cwd and chdir | differs on Windows: expected "<tmp>/x", got "Z:\\tmp\\1wy71qORoN/x"
-windows env_test | directory and platform > os, arch and target match what was built | differs on Windows: expected "linux", got "windows"
-windows env_test | process identity | differs on Windows: expected "/", got "Z"
-windows fs_test | read, write, append > atomic replaces the contents, keeps the mode, leaves no temporary | no POSIX links, modes or file names here: expected "640", got "666"
-windows fs_test | read, write, append > mode applies exactly to new files only | no POSIX links, modes or file names here: expected "600", got "666"
-windows fs_test | errors carry their code > a directory where a file is expected is is_dir | differs on Windows: expected "is_dir", got "permission"
-windows fs_test | errors carry their code > a file where a directory is expected is not_dir | differs on Windows: expected "not_dir", got "not_found"
-windows fs_test | errors carry their code > no permission is permission | differs on Windows: expected "permission", got nil
-windows fs_test | open files > w creates and truncates, a appends, read back | differs on Windows: fs.remove: <tmp>/f: permission denied
-windows fs_test | open files > x creates a new file only; mode and parents | no POSIX links, modes or file names here: expected "600", got "666"
-windows fs_test | open files > errors when opening | differs on Windows: expected "is_dir", got "permission"
-windows fs_test | open files > lines of a file and of fs.lines; a last line without newline counts | differs on Windows: fs.remove: <tmp>/f: permission denied
-windows fs_test | metadata > stat of a file | no POSIX links, modes or file names here: expected "640", got "666"
-windows fs_test | metadata > stat of a directory, a device and special mode bits | differs on Windows: attempt to index a nil value
-windows fs_test | metadata > stat follows links, lstat does not | no POSIX links, modes or file names here: fs.symlink: <tmp>/link: function not implemented
-windows fs_test | metadata > stat errors | differs on Windows: expected "not_dir", got "not_found"
-windows fs_test | directories > list: names sorted bytewise, without . and .. | differs on Windows: fs.write: <tmp>/ä: no such file or directory
-windows fs_test | directories > mkdir | no POSIX links, modes or file names here: expected "700", got "777"
-windows fs_test | directories > remove: a file, a link, an empty directory | no POSIX links, modes or file names here: fs.symlink: <tmp>/link: function not implemented
-windows fs_test | directories > remove recursive: a tree, never through links; a missing path is fine | no POSIX links, modes or file names here: fs.symlink: <tmp>/tree/a/out: function not implemented
-windows fs_test | walk > depth first, sorted, links not followed | no POSIX links, modes or file names here: fs.symlink: <tmp>/link: function not implemented
-windows fs_test | walk > entries carry name, path, type, size and depth | no POSIX links, modes or file names here: fs.symlink: <tmp>/link: function not implemented
-windows fs_test | walk > hidden = false, max_depth | no POSIX links, modes or file names here: fs.symlink: <tmp>/link: function not implemented
-windows fs_test | walk > entry:skip() does not descend | no POSIX links, modes or file names here: fs.symlink: <tmp>/link: function not implemented
-windows fs_test | walk > follow descends into linked directories and reports cycles | no POSIX links, modes or file names here: fs.symlink: <tmp>/link: function not implemented
-windows fs_test | walk > an unreadable directory is an entry with its error; the walk goes on | no POSIX links, modes or file names here: fs.symlink: <tmp>/link: function not implemented
-windows fs_test | glob > *, ?, [...] within a directory, sorted | no POSIX links, modes or file names here: fs.symlink: <tmp>/link: function not implemented
-windows fs_test | glob > ** matches zero or more directories; at the end, everything below | no POSIX links, modes or file names here: fs.symlink: <tmp>/link: function not implemented
-windows fs_test | glob > dot files only with a leading dot or hidden = true | no POSIX links, modes or file names here: fs.symlink: <tmp>/link: function not implemented
-windows fs_test | glob > no match is an empty list; an invalid pattern is invalid | no POSIX links, modes or file names here: fs.symlink: <tmp>/link: function not implemented
-windows fs_test | glob > unreadable directories: an error, or skipped with ignore_errors | no POSIX links, modes or file names here: fs.symlink: <tmp>/link: function not implemented
-windows fs_test | moving and copying > copy a file: contents and mode; to must not exist | no POSIX links, modes or file names here: expected "600", got "666"
-windows fs_test | moving and copying > copy with preserve keeps modification times | differs on Windows: expected 1000000000.5, got 1000000000
-windows fs_test | moving and copying > copy a tree needs recursive; links stay links | no POSIX links, modes or file names here: fs.symlink: <tmp>/tree/link: function not implemented
-windows fs_test | moving and copying > copy a tree with preserve and overwrite | differs on Windows: fs.touch: <tmp>/tree: permission denied
-windows fs_test | moving and copying > symlink, readlink, link | differs on Windows: expected true, got nil
-windows fs_test | moving and copying > write to a dangling link fails with loop, it does not wait for the target to appear | no POSIX links, modes or file names here: fs.symlink: <tmp>/dangling: function not implemented
-windows fs_test | moving and copying > chmod and touch | no POSIX links, modes or file names here: expected "600", got "666"
-windows fs_test | paths on disk > absolute | differs on Windows: expected "/", got "Z"
-windows fs_test | paths on disk > realpath resolves links and must exist | no POSIX links, modes or file names here: fs.symlink: <tmp>/link: function not implemented
-windows fs_test | paths on disk > temp_file and temp_dir | no POSIX links, modes or file names here: at [2]: expected "600", got "666"
-windows fs_test | watch (poll) > remove and create in one batch is a modify; a burst is one event | differs on Windows: at [1]: expected "modify f.txt", got nil
-windows fs_test | watch (inotify) > the backend | differs on Windows: expected "inotify", got "poll"
-windows fs_test | watch (inotify) > remove and create in one batch is a modify; a burst is one event | differs on Windows: at [1]: expected "modify f.txt", got nil
-windows fs_test | named pipes > mkfifo makes a pipe, fifo opens it and never blocks | differs on Windows: expected true, got nil
-windows fs_test | named pipes > a full pipe takes nothing more, and the other end sees what was written | differs on Windows: fs.mkfifo: <tmp>/p: function not implemented
-windows fs_test | named pipes > errors | differs on Windows: expected "exists", got "unsupported"
-windows i18n_test | check > against the source files: missing and extra entries | differs on Windows: at [4]: expected "es: \"Escapes\\t\\\"quoted\\\" A\": missing", got "es: \"Hello, {name}!\
-windows i18n_test | found by review > plurals of numbers printed with an exponent, and never a raise in a translator | differs on Windows: expected a truthy value, got nil
-windows i18n_test | found by review > check: a source that cannot be read is a problem; links are followed | no POSIX links, modes or file names here: fs.symlink: <tmp>/sub/link.lua: function not implemented
-windows time_test | calendar > date in the local zone, with daylight saving time | differs on Windows: at [1]: expected 8, got 7
-windows time_test | calendar > from_date round-trips date | differs on Windows: -0.5: expected -0.5, got nil
-windows time_test | format > every directive | differs on Windows: expected "09 EST", got "09 Eastern Standard Time (Mexico)"
-windows time_test | parse > format and parse round-trip | differs on Windows: 0: expected 0, got nil
-windows archive_test | review > names past 240 bytes extract and write | Windows' paths are limited to 260 characters (MAX_PATH) in the narrow API
-windows archive_test | review > a file whose size is not what stat said is invalid, in both writers | the rename of the temporary fails on Windows: differs on Windows
-windows time_test | format > RFC 3339 by default: offset, and the fraction only when not zero | the CRT's TZ rules (EST5EDT) differ from POSIX's: local time
-windows time_test | parse > without an offset: local time, unless utc or offset say otherwise | the CRT's TZ rules (EST5EDT) differ from POSIX's: local time
-macos archive_test | review > a file whose size is not what stat said is invalid, in both writers | the error code of the failed rename differs: differs on macos
+windows archive_test | tar writer > add_file: a file, a directory, a symlink (or what it points to) | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows archive_test | zip writer > add_file: a file, a directory, a symlink | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows archive_test | extraction > links that stay inside are fine; a link through a link is not | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows archive_test | extraction > what is already on disk: links out, dangling links, overwrite | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows archive_test | extraction > skip_unsafe, links, filter | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows archive_test | @std.archive > create: a tree, in walk order, with links kept | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows archive_test | @std.archive > create is reproducible with mtime, from any path | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows archive_test | @std.archive > create skips its own output; paths outside base raise; failure leaves nothing | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows archive_test | review > a link on disk to outside: nothing is created through it | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows archive_test | review > create never holds its output, however its path is spelled | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows archive_test | review > create leaves nothing when a writer raises | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | read, write, append > atomic replaces the contents, keeps the mode, leaves no temporary | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
+windows fs_test | read, write, append > mode applies exactly to new files only | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
+windows fs_test | open files > x creates a new file only; mode and parents | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
+windows fs_test | metadata > stat of a file | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
+windows fs_test | metadata > stat follows links, lstat does not | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | directories > mkdir | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
+windows fs_test | directories > remove: a file, a link, an empty directory | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | directories > remove recursive: a tree, never through links; a missing path is fine | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | walk > depth first, sorted, links not followed | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | walk > entries carry name, path, type, size and depth | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | walk > hidden = false, max_depth | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | walk > entry:skip() does not descend | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | walk > follow descends into linked directories and reports cycles | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | walk > an unreadable directory is an entry with its error; the walk goes on | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | glob > *, ?, [...] within a directory, sorted | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | glob > ** matches zero or more directories; at the end, everything below | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | glob > dot files only with a leading dot or hidden = true | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | glob > no match is an empty list; an invalid pattern is invalid | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | glob > unreadable directories: an error, or skipped with ignore_errors | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | moving and copying > copy a file: contents and mode; to must not exist | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
+windows fs_test | moving and copying > copy a tree needs recursive; links stay links | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | moving and copying > write to a dangling link fails with loop, it does not wait for the target to appear | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | moving and copying > chmod and touch | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
+windows fs_test | paths on disk > realpath resolves links and must exist | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | paths on disk > temp_file and temp_dir | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
+windows i18n_test | found by review > check: a source that cannot be read is a problem; links are followed | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+macos archive_test | review > a file whose size is not what stat said is invalid, in both writers | the test reads /proc/self/status (a file that says 0 bytes and holds more), which only Linux has
 macos async_yield_test | the exit hook runs after the main chunk, with whether it failed | it starts luna, which has no build for macOS until the host port
-macos compress_test | gzip > its header carries no time or name | zlib writes the system's code in the header's OS byte (19 on macOS, 3 on Unix)
-macos fs_test | errors carry their code > no permission is permission | the runner's file system answers read_only: differs on macOS
-macos fs_test | directories > list: names sorted bytewise, without . and .. | APFS normalizes and folds names: differs on macOS
-macos fs_test | watch (inotify) > the backend | macOS polls (no inotify): the backend is poll
+macos fs_test | watch (native) > the backend | luna uses no system notifications on macOS: fs.watch polls there, so the backend is poll
 macos template_test | render > linear time: 100 000 items | a timing test: the Intel runner is too slow for its ratio
 
 # macOS, the host port's first run (internals/specs/release-pipeline.md, phase 5b): tests that start luna or read /proc (a binary
 # test has no luna there: the same code runs on the real luna in quick-macos) and the behaviors macOS answers differently.
-macos net_test | addresses > bad text is invalid | inet_pton accepts a text that Linux's refuses on macOS (to look at)
 macos net_test | DNS > lookups that time out leave nothing behind | it counts /proc/self/fd
 macos net_test | DNS > without @std.async the same calls block | it starts luna
 macos net_test | TCP > without @std.async: a blocking client, and no SIGPIPE | it starts luna
@@ -111,10 +63,7 @@ macos tls_test | client options > insecure warns once on stderr | it starts luna
 macos tls_test | client options > SSL_CERT_FILE is the system's store | it starts luna
 macos tls_test | client options > SSLKEYLOGFILE: NSS key log lines, only when set, readable by the owner only | it starts luna
 macos net_test | Unix > mode, a stale socket file replaced, anything else left alone | it starts luna
-macos net_test | Unix > datagrams: by path, from an unnamed socket, truncated | an unnamed datagram socket's address reads as "@" on macOS (to fix)
-macos net_test | UDP > a default peer; a name; truncation | recvfrom's MSG_TRUNC does not report the full size on macOS: recvmsg's flag is the way (to fix)
 macos net_test | interfaces > lo is there, up, a loopback, with 127.0.0.1/8 | macOS names its loopback lo0
-macos net_test | found by the second review > a live socket is never taken over | binding over a live Unix socket's path is not refused the same way on macOS (to look at)
 macos net_test | inherited sockets > a child serves on a listener passed to it (from_fd) | it starts luna
 macos net_test | a descriptor is taken over once | it starts luna
 macos http_server_test | timeouts > a client that trickles its head is closed when the header timeout ends | the reset that follows the server's close reaches the client as an error (read_all gives nil, not "") on macOS
@@ -130,14 +79,11 @@ windows async_io_test | signals > SIGQUIT prints the tasks and the program goes 
 windows async_thread_test | async.thread > signals are the program's: a thread cannot handle them | the test uses USR1, which Windows has not
 windows async_thread_test | found by review > signals are never delivered to a thread | the test reads /proc
 windows async_thread_test | found by review > a thread's descriptors are closed when its result is taken | the test lists /proc/self/fd
-windows cli_test | flags > types: number, duration, path, file, dir, value | env.home needs USERPROFILE, which the tests' empty environment has not
-windows cli_test | languages > the catalogs fit and cover every text | fs.walk refuses a link to an ancestor in the checkout of this runner
 windows cli_test | on a terminal > select moves with the arrows and accepts with enter | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
 windows cli_test | on a terminal > multiselect toggles with space | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
 windows cli_test | on a terminal > secret is not shown; backspace edits; ctrl+c cancels | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
 windows cli_test | on a terminal > toggle moves with the arrows | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
 windows cli_test | on a terminal > a missing flag with prompt is asked for | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
-windows env_test | user directories > temp_dir: $TMPDIR or /tmp | Windows answers its TEMP when TMPDIR is not set
 windows net_test | DNS > reverse and hostname | Windows names 127.0.0.1 by the machine's host name, not localhost
 windows net_test | DNS > lookups that time out leave nothing behind | the test counts descriptors through /proc/self/fd, which Windows has not
 windows net_test | found by review > without @std.async, a signal handler runs while accept waits | kill("TERM") ends a Windows process at once: it has no TERM for a handler to take
@@ -146,14 +92,23 @@ windows net_test | Unix > datagrams: by path, from an unnamed socket, truncated 
 windows net_test | interfaces > lo is there, up, a loopback, with 127.0.0.1/8 | Windows names its loopback "Loopback Pseudo-Interface 1", never lo
 windows net_test | inherited sockets > a child serves on a listener passed to it (from_fd) | passing descriptors to a program is not available on Windows
 windows net_test | a descriptor is taken over once | passing descriptors to a program is not available on Windows
-windows http_jar_test | rules > kept in a file: persistent cookies only, private | no POSIX links, modes or file names here: expected "600", got "666"
-windows http_middleware_test | review fixes > static: a symbolic link out of the directory is not served | no POSIX links, modes or file names here: fs.symlink: function not implemented
+windows http_jar_test | rules > kept in a file: persistent cookies only, private | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
+windows http_middleware_test | review fixes > static: a symbolic link out of the directory is not served | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
 windows sandbox_test | limits > interrupt: a signal handler of @std.signal stops the call | Windows has no USR1 or USR2 signals
 windows sandbox_test | limits > busy: a handler cannot start a call of the running box | Windows has no USR1 or USR2 signals
 windows sandbox_test | async in a box > wait_readable stops with an interrupt | Windows has no USR1 or USR2 signals
-windows tls_test | client options > SSLKEYLOGFILE: NSS key log lines, only when set, readable by the owner only | no POSIX links, modes or file names here: expected "600", got "666"
-windows net_test | Unix > mode, a stale socket file replaced, anything else left alone | no POSIX links, modes or file names here: expected "600", got "666"
+windows tls_test | client options > SSLKEYLOGFILE: NSS key log lines, only when set, readable by the owner only | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
+windows net_test | Unix > mode, a stale socket file replaced, anything else left alone | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
 windows net_test | found by the second review > a live socket is never taken over | Windows has AF_UNIX streams only: the datagram probe of net.unix.bind is an error there (measured: address family not supported by protocol)
 windows http_server_test | timeouts > a client that trickles its head is closed when the header timeout ends | Windows hands the reset that the client's own writes to a closed connection cause to the next read, ahead of the end of stream (measured: read_all answers "connection reset by peer", reset, where Linux reads the end)
 windows net_test | found by the second review > a write's timeout also covers waiting for another task's write | Windows' send takes a 64 MiB write at once, so nothing is left to block behind (measured: the write answers in 0.00 s and the large write is already done)
 windows http_client_test | retries > network errors by code; Retry-After past max_delay stops | Windows reports a refused connect to a closed loopback port after about 2 s (measured: one refused fetch took 2 s, three took 6 s, also with SIO_TCP_INITIAL_RTO set to no SYN retransmissions), so the test's 5 s bound cannot hold
+windows archive_test | tar writer > round trips: files, directories, links, long names, modes and times | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows archive_test | extraction > a tar and a zip land as the tools wrote them | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows archive_test | extraction > modes without setuid or group/other write; devices skipped and reported | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
+windows archive_test | review > later entries win over a symlink of the same name | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows fs_test | errors carry their code > no permission is permission | Windows has no POSIX modes: a directory of mode 500 stays writable, and an administrator can write to the root of a drive
+windows fs_test | metadata > stat of a directory, a device and special mode bits | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777" (setuid, sticky)
+windows fs_test | moving and copying > copy a tree with preserve and overwrite | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
+windows fs_test | moving and copying > symlink, readlink, link | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
+windows archive_test | review > a file whose size is not what stat said is invalid, in both writers | the test reads /proc/self/status (a file that says 0 bytes and holds more), which only Linux has

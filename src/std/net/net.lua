@@ -2022,11 +2022,19 @@ local function bind_unix(sock, path, kind, opts)
   if not ok and code == "address_in_use" and not abstract and opts.replace ~= false then
     local kind_there, identity = core.file_type(path)
     if kind_there == "socket" then
-      local probe = core.socket("unix", kind)
-      local live, _, probe_code
-      if probe then live, _, probe_code = probe:connect(path) end
-      if probe then probe:close() end
-      if live == nil and probe_code == "refused" and core.unlink_socket(path, identity) then
+      -- Nobody listens when a connect is refused, and a connect of the other kind is refused too: a listener of
+      -- the other kind answers "wrong type", and BSD's (macOS) refuses a full backlog just as it refuses a dead file.
+      -- (a kind the system has no sockets of, Windows' datagrams, has no listener to answer: that is refusal enough)
+      local function refused(socket_kind, absent_is_refused)
+        local probe = core.socket("unix", socket_kind)
+        if not probe and absent_is_refused then return true end
+        local live, _, probe_code
+        if probe then live, _, probe_code = probe:connect(path) end
+        if probe then probe:close() end
+        return live == nil and probe_code == "refused"
+      end
+      if refused(kind) and refused(kind == "stream" and "datagram" or "stream", true)
+        and core.unlink_socket(path, identity) then
         ok, message, code = sock:bind(path, nil, mask)
       end
     end

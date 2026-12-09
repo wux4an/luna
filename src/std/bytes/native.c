@@ -269,8 +269,8 @@ static KOption getoption(Header *h, const char **fmt, int *size) {
     case 'B': *size = 1; return Kuint;
     case 'h': *size = (int)sizeof(short); return Kint;
     case 'H': *size = (int)sizeof(short); return Kuint;
-    case 'l': *size = (int)sizeof(long); return Kint;
-    case 'L': *size = (int)sizeof(long); return Kuint;
+    case 'l': *size = 8; return Kint; /* 8 bytes on every system: `long` is 4 on Windows */
+    case 'L': *size = 8; return Kuint;
     case 'j': *size = 8; return Kint;
     case 'J': *size = 8; return Kuint;
     case 'T': *size = (int)sizeof(size_t); return Kuint;

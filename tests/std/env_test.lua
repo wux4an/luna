@@ -133,9 +133,15 @@ test.describe("user directories", function()
   end)
 
   test("temp_dir: $TMPDIR or /tmp", function()
+    -- (on Windows the fallback is the user's %TEMP%)
+    local fallback = "/tmp"
+    if env.os == "windows" then
+      fallback = (env.get("TEMP") or env.get("TMP") or ((env.get("SYSTEMROOT") or "C:/Windows") .. "/Temp")):gsub("\\",
+        "/")
+    end
     with_env({ TMPDIR = "/var/tmp" }, function() test.eq(env.temp_dir(), "/var/tmp") end)
-    with_env({ TMPDIR = false }, function() test.eq(env.temp_dir(), "/tmp") end)
-    with_env({ TMPDIR = "" }, function() test.eq(env.temp_dir(), "/tmp") end)
+    with_env({ TMPDIR = false }, function() test.eq(env.temp_dir(), fallback) end)
+    with_env({ TMPDIR = "" }, function() test.eq(env.temp_dir(), fallback) end)
   end)
 
   test("XDG directories: absolute variables, else under home", function()
@@ -160,7 +166,8 @@ test("process identity", function()
   test.eq(type(env.uid()), "number")
   test.eq(type(env.gid()), "number")
   local exe = assert(env.executable())
-  test.eq(exe:sub(1, 1), "/")
+  local drive = env.os == "windows" and exe:match("^%a:") or "" -- (a Windows path starts with its drive)
+  test.eq(exe:sub(#drive + 1, #drive + 1), "/")
   test.ok(fs.is_file(exe), exe)
 end)
 

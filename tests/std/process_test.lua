@@ -1,4 +1,4 @@
--- binaries.sh: skip-on macos,windows (the tests start luna, which has no build for those systems until the host port)
+-- binaries.sh: skip-on macos (the tests start luna, which a macOS binary test has not: quick-macos runs this file with `luna test`)
 -- @std.process (internals/specs/std-process.md). The child programs are luna
 -- itself running small scripts (`luna run`), so nothing comes from the
 -- host: under `luna test` luna is env.executable(); a built binary gets it

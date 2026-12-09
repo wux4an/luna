@@ -502,6 +502,11 @@ jobs:
           luna run tests/run.lua run test tools && exit 0
           for f in build/tests/logs/*.log; do echo "=== $f"; head -c 4000 "$f"; done
           exit 1
+      # The binaries of these files start luna, which a macOS binary test has not (binaries.sh skips them there): the
+      # same tests run on the real luna, so macOS is checked by them too.
+      - name: The @std tests that start luna (process, signal, tty, color, log)
+        run: |
+          luna test tests/std/color_test.lua tests/std/log_test.lua tests/std/process_test.lua tests/std/signal_test.lua tests/std/tty_test.lua
 
   # luna for Windows, cross-compiled like macOS's: LLVM, Clang and libc++ for x86_64-windows-gnu are compiled from the
   # pinned sources (internals/specs/release-pipeline.md, phase 5b, stage 2). The objects are cached and saved even when

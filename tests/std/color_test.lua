@@ -1,4 +1,4 @@
--- binaries.sh: skip-on macos,windows (the tests start luna, which has no build for those systems until the host port)
+-- binaries.sh: skip-on macos (the tests start luna, which a macOS binary test has not: quick-macos runs this file with `luna test`)
 -- @std.color (internals/specs/std-color.md), and tty.background: from
 -- COLORFGBG, and asked to a pseudo-terminal (tests/std/tty_data/pty_helper.c)
 -- that writes the terminal's answer as input.

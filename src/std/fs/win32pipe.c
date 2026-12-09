@@ -46,6 +46,8 @@
 #include <windows.h>
 #include <sddl.h>
 
+#include "std/winfs.h" /* luna_widen, luna_winfs_errno: the path as a file system sees it */
+
 #define PIPE_PREFIX "\\\\.\\pipe\\luna-bridge-"
 #define PIPE_BUFFER 65536
 #define PIPE_WAIT_MS 5
@@ -278,6 +280,30 @@ static int win_mkfifo(lua_State *L) {
     wchar_t *name = pipe_name(path);
     if (!name)
         return luna_std_fail(L, func, "name_too_long", "%s: the pipe name is too long", path);
+    /* (the pipe lives in a namespace of its own, but the path is a name like any other: one that is taken, or whose
+     * directory is missing, fails as POSIX's mkfifo does) */
+    wchar_t *wide = luna_widen(path);
+    if (wide) {
+        int err = 0;
+        if (GetFileAttributesW(wide) != INVALID_FILE_ATTRIBUTES) {
+            err = EEXIST;
+        } else {
+            wchar_t *cut = wcsrchr(wide, L'\\');
+            if (cut && cut != wide) {
+                *cut = L'\0';
+                DWORD parent = GetFileAttributesW(wide);
+                if (parent == INVALID_FILE_ATTRIBUTES)
+                    err = luna_winfs_errno(GetLastError(), wide);
+                else if (!(parent & FILE_ATTRIBUTE_DIRECTORY))
+                    err = ENOTDIR;
+            }
+        }
+        free(wide);
+        if (err) {
+            free(name);
+            return luna_std_fail_errno(L, func, path, err);
+        }
+    }
     lock_pipes();
     if (find_pipe(name)) {
         unlock_pipes();
@@ -302,6 +328,22 @@ static int win_mkfifo(lua_State *L) {
         free(name);
         return win_fail(L, func, path, error == ERROR_ACCESS_DENIED ? ERROR_ALREADY_EXISTS : error);
     }
+    /* The path holds an empty file with the system attribute: it is what makes the pipe exist for stat, list and
+     * remove, in this process and in any other (a stat reads such a file as a FIFO). */
+    wchar_t *marker_path = luna_widen(path);
+    HANDLE marker = marker_path ? CreateFileW(marker_path, GENERIC_WRITE, LUNA_WINFS_SHARE, NULL, CREATE_NEW,
+                                              FILE_ATTRIBUTE_SYSTEM, NULL)
+                                : INVALID_HANDLE_VALUE;
+    if (marker == INVALID_HANDLE_VALUE) {
+        int err = marker_path ? luna_winfs_errno(GetLastError(), marker_path) : EINVAL;
+        free(marker_path);
+        CloseHandle(server);
+        unlock_pipes();
+        free(name);
+        return luna_std_fail_errno(L, func, path, err);
+    }
+    CloseHandle(marker);
+    free(marker_path);
     Pipe *p = (Pipe *)calloc(1, sizeof(Pipe));
     if (!p) {
         CloseHandle(server);
@@ -333,6 +375,15 @@ static int win_fifo_open(lua_State *L) {
         p->refs++;
     unlock_pipes();
     if (!p) {
+        wchar_t *wide = luna_widen(path);
+        DWORD attributes = wide ? GetFileAttributesW(wide) : INVALID_FILE_ATTRIBUTES;
+        free(wide);
+        /* (a file or a directory is there, and no pipe: only the marker mkfifo makes stands for one) */
+        if (attributes != INVALID_FILE_ATTRIBUTES &&
+            ((attributes & FILE_ATTRIBUTE_DIRECTORY) || !(attributes & FILE_ATTRIBUTE_SYSTEM))) {
+            free(name);
+            return luna_std_fail(L, func, "invalid", "%s: not a named pipe", path);
+        }
         client = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
         if (client == INVALID_HANDLE_VALUE) {
             DWORD error = GetLastError();

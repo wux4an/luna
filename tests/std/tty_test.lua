@@ -1,4 +1,4 @@
--- binaries.sh: skip-on macos,windows (the tests start luna, which has no build for those systems until the host port)
+-- binaries.sh: skip-on macos (the tests start luna, which a macOS binary test has not: quick-macos runs this file with `luna test`)
 -- @std.tty (internals/specs/std-tty.md). The color policy, styles and key
 -- decoding are pure; size, raw mode and keys run on a real pseudo-terminal:
 -- tests/std/tty_data/pty_helper.c, compiled with `luna cc` on the spot,

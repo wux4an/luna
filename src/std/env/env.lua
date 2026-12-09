@@ -55,6 +55,9 @@
 -- the spec is internals/specs/std-env.md.)
 local core = require("@std.env.native")
 
+-- (Windows keeps its variables in a block of its own, where a value may be empty: `os.getenv` would not see those)
+local getenv = core.get or os.getenv
+
 ---@class std.env
 local env = {}
 
@@ -93,7 +96,7 @@ env.target = core.os .. "/" .. core.arch
 ---@return string? value the value of the variable
 function env.get(name, default)
   check(1, "get", name)
-  local value = os.getenv(name)
+  local value = getenv(name)
   if value == nil then
     return default
   end
@@ -200,7 +203,7 @@ function env.expand(text, lookup)
   check(1, "expand", text)
   local source
   if lookup == nil then
-    source = os.getenv
+    source = getenv
   elseif type(lookup) == "table" then
     source = function(name) return lookup[name] end
   elseif type(lookup) == "function" then
@@ -346,7 +349,7 @@ end
 ---@return string? message why it failed
 ---@return string? code `not_found` if neither knows it
 function env.home()
-  local home = os.getenv("HOME")
+  local home = getenv("HOME")
   if home and home ~= "" then
     return home
   end
@@ -371,14 +374,15 @@ end
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
 function env.user()
-  local user = os.getenv("USER")
+  local user = getenv("USER")
   if user and user ~= "" then
     return user
   end
   return core.passwd("name", "env.user")
 end
 
---- Returns the directory for temporary files: `$TMPDIR`, or `/tmp`.
+--- Returns the directory for temporary files: `$TMPDIR`, or `/tmp`. On Windows, with no `$TMPDIR`, it is the
+--- user's `%TEMP%` (or `%TMP%`), with `/` for the separator.
 ---
 --- An empty `$TMPDIR` is ignored. Nothing is created.
 ---
@@ -392,10 +396,10 @@ end
 --- ```
 ---@return string dir the directory for temporary files
 function env.temp_dir()
-  local dir = os.getenv("TMPDIR")
+  local dir = getenv("TMPDIR")
   if (not dir or dir == "") and package.config:sub(1, 1) == "\\" then
     -- (Windows: the user's temporary directory)
-    dir = os.getenv("TEMP") or os.getenv("TMP") or ((os.getenv("SYSTEMROOT") or "C:/Windows") .. "/Temp")
+    dir = getenv("TEMP") or getenv("TMP") or ((getenv("SYSTEMROOT") or "C:/Windows") .. "/Temp")
     dir = dir:gsub("\\", "/")
   end
   if dir and dir ~= "" then
@@ -407,7 +411,7 @@ end
 -- An XDG base directory: the variable when it is absolute (the XDG spec
 -- ignores relative values), else `default` under the home directory.
 local function xdg(variable, default, func)
-  local value = os.getenv(variable)
+  local value = getenv(variable)
   if value and value:sub(1, 1) == "/" then
     return value
   end

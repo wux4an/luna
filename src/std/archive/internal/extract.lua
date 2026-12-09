@@ -33,16 +33,42 @@ local Unsafe = {}
 
 local function unsafe(reason) return setmetatable({ reason = reason }, Unsafe) end
 
+local WINDOWS = package.config:sub(1, 1) == "\\"
+
+-- Windows' reserved device names, with or without an extension ("nul.txt" is the null device there).
+local DEVICES = { con = true, prn = true, aux = true, nul = true, conin = true, conout = true }
+for i = 1, 9 do
+  DEVICES["com" .. i] = true
+  DEVICES["lpt" .. i] = true
+end
+
+-- Why Windows cannot hold a file named `part`: a name it would read as something else (a drive, a stream, a device,
+-- or a name whose trailing dots and spaces it drops), or nil. Only checked there: elsewhere these are plain names.
+local function windows_unsafe(part)
+  if part:find("[:<>\"|?*%c]") then return "a character Windows reads otherwise in " .. ("%q"):format(part) end
+  if part:find("[. ]$") then return "a trailing dot or space in " .. ("%q"):format(part) end
+  if DEVICES[(part:match("^([^.]*)") or part):lower():gsub(" +$", "")] then
+    return "a device name in " .. ("%q"):format(part)
+  end
+end
+
 -- The components of `name`, normalized (empty and "." dropped), or nil and
--- why it is unsafe. `dos`: backslashes are separators (zips made on DOS).
+-- why it is unsafe. `dos`: backslashes are separators (zips made on DOS, and
+-- every name on Windows, where a backslash is a separator in a file name).
 local function components(name, dos)
-  if dos then name = name:gsub("\\", "/") end
+  if dos or WINDOWS then name = name:gsub("\\", "/") end
   if name:find("%z") then return nil, "a NUL in its name" end
   if name:sub(1, 1) == "/" then return nil, "an absolute name" end
   local parts = {}
   for part in name:gmatch("[^/]+") do
     if part == ".." then return nil, "a '..' in its name" end
-    if part ~= "." then parts[#parts + 1] = part end
+    if part ~= "." then
+      if WINDOWS then
+        local why = windows_unsafe(part)
+        if why then return nil, why end
+      end
+      parts[#parts + 1] = part
+    end
   end
   return parts
 end
@@ -54,13 +80,15 @@ local function stripped(parts, strip)
   return out
 end
 
+-- (a root that ends in "/" is a filesystem's root: "/" or "C:/")
 local function inside(root, p)
-  return root == "/" or p == root or p:sub(1, #root + 1) == root .. "/"
+  if root:sub(-1) == "/" then return p:sub(1, #root) == root end
+  return p == root or p:sub(1, #root + 1) == root .. "/"
 end
 
 local function join(root, rel)
   if rel == "" then return root end
-  if root == "/" then return "/" .. rel end
+  if root:sub(-1) == "/" then return root .. rel end
   return root .. "/" .. rel
 end
 

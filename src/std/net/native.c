@@ -255,6 +255,40 @@ static int net_startup(void) {
 /* The native core of @std.net (internals/specs/std-net.md): sockets, waits,
  * DNS threads and address conversions. The API is net.lua. */
 
+/* Four decimal parts of one to three digits, each up to 255 and without a leading zero: the one spelling of an IPv4
+ * address every system must accept (BSD's and macOS's inet_pton read "01.2.3.4" and more, Linux's refuses). */
+static int strict_ipv4(const char *text) {
+    int parts = 0;
+    while (1) {
+        int digits = 0, value = 0;
+        const char *start = text;
+        while (*text >= '0' && *text <= '9' && digits < 4) {
+            value = value * 10 + (*text - '0');
+            ++text;
+            ++digits;
+        }
+        if (digits < 1 || digits > 3 || value > 255 || (digits > 1 && *start == '0'))
+            return 0;
+        ++parts;
+        if (*text == '.') {
+            ++text;
+            continue;
+        }
+        return *text == '\0' && parts == 4;
+    }
+}
+
+/* IPv6 text: only hex digits and colons, and an IPv4 tail (the part after the last colon, when it has a dot) in the strict
+ * spelling; the rest is inet_pton's. */
+static int strict_ipv6_text(const char *text) {
+    for (const char *at = text; *at; ++at)
+        if (!((*at >= '0' && *at <= '9') || (*at >= 'a' && *at <= 'f') || (*at >= 'A' && *at <= 'F') || *at == ':' ||
+              *at == '.'))
+            return 0;
+    const char *tail = strrchr(text, ':');
+    return !strchr(text, '.') || (tail && strict_ipv4(tail + 1));
+}
+
 /* pton(text) -> 4 or 16 bytes | nil: inet_pton, IPv4 first. */
 static int c_pton(lua_State *L) {
     size_t size;
@@ -264,11 +298,11 @@ static int c_pton(lua_State *L) {
         lua_pushnil(L);
         return 1;
     }
-    if (inet_pton(AF_INET, text, bytes) == 1) {
+    if (strict_ipv4(text) && inet_pton(AF_INET, text, bytes) == 1) {
         lua_pushlstring(L, (const char *)bytes, 4);
         return 1;
     }
-    if (inet_pton(AF_INET6, text, bytes) == 1) {
+    if (strict_ipv6_text(text) && inet_pton(AF_INET6, text, bytes) == 1) {
         lua_pushlstring(L, (const char *)bytes, 16);
         return 1;
     }
@@ -984,11 +1018,14 @@ static int push_sockaddr(lua_State *L, const struct sockaddr_storage *address, s
     } else if (address->ss_family == AF_UNIX) {
         const struct sockaddr_un *un = (const struct sockaddr_un *)address;
         size_t size = (size_t)len > offsetof(struct sockaddr_un, sun_path) ? (size_t)len - offsetof(struct sockaddr_un, sun_path) : 0;
+#ifdef __linux__ /* (the abstract namespace is Linux's: elsewhere a leading NUL is an unnamed socket) */
         if (size > 0 && un->sun_path[0] == '\0') {
             lua_pushliteral(L, "@");
             lua_pushlstring(L, un->sun_path + 1, size - 1);
             lua_concat(L, 2);
-        } else {
+        } else
+#endif
+        {
             lua_pushlstring(L, un->sun_path, strnlen(un->sun_path, size));
         }
         lua_pushnil(L);
@@ -1233,9 +1270,27 @@ static int sock_recvfrom(lua_State *L) {
     socklen_t len = sizeof address;
     memset(&address, 0, sizeof address);
     ssize_t r;
+#ifdef __APPLE__
+    /* (recvfrom's MSG_TRUNC does not report the full size there: recvmsg's flag says the datagram was cut) */
+    {
+        struct iovec chunk = {buffer, (size_t)max};
+        struct msghdr message;
+        memset(&message, 0, sizeof message);
+        message.msg_name = &address;
+        message.msg_namelen = sizeof address;
+        message.msg_iov = &chunk;
+        message.msg_iovlen = 1;
+        while ((r = recvmsg(sock->fd, &message, 0)) < 0 && errno == EINTR) {
+        }
+        len = message.msg_namelen;
+        if (r >= 0 && (message.msg_flags & MSG_TRUNC))
+            r = (ssize_t)max + 1;
+    }
+#else
     while ((r = recvfrom(sock->fd, buffer, (size_t)max, NET_MSG_TRUNC, (struct sockaddr *)&address, &len)) < 0 &&
            errno == EINTR) {
     }
+#endif
 #ifdef _WIN32
     if (r < 0 && errno == EMSGSIZE) /* (no MSG_TRUNC: the datagram was cut to the buffer, and says so this way) */
         r = (ssize_t)max + 1;

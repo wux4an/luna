@@ -1426,7 +1426,7 @@ end
 --- for _, event in ipairs(assert(watcher:wait())) do print(event.kind, event.path) end
 --- ```
 ---@class std.fs.watcher
----@field backend "inotify"|"poll" `inotify` when the system's notifications are used, `poll` when polling is used
+---@field backend "inotify"|"notify"|"poll" the system's notifications (`inotify` on Linux, `notify` on Windows) or `poll` when polling is used
 ---@field package _recursive boolean
 ---@field package _debounce number seconds
 ---@field package _interval number seconds between polls
@@ -1793,8 +1793,8 @@ local WATCH_OPTIONS = { recursive = true, debounce = true, poll = true }
 --- after the batch: `create`, `modify` or `remove`. An atomic save, which renames
 --- a temporary file over the original, is a `modify`.
 ---
---- The system's notifications (inotify) are used when the system has them, and
---- polling otherwise.
+--- The system's notifications (inotify on Linux, ReadDirectoryChangesW on Windows) are used when the system
+--- has them, and polling otherwise (macOS).
 ---
 --- # Examples
 ---
@@ -1808,7 +1808,7 @@ local WATCH_OPTIONS = { recursive = true, debounce = true, poll = true }
 --- ```lua
 --- # assert(fs.mkdir("inbox"))
 --- local watcher = assert(fs.watch("inbox"))
---- watcher.backend == "inotify" or watcher.backend == "poll" --> true
+--- watcher.backend == "inotify" or watcher.backend == "notify" or watcher.backend == "poll" --> true
 --- watcher:close()
 --- ```
 ---
@@ -1849,10 +1849,10 @@ function fs.watch(paths, opts)
     _dirs = {},
   }, Watcher)
   if not opts.poll then
-    -- inotify when the system has it; polling otherwise.
+    -- The system's notifications when it has them (inotify, ReadDirectoryChangesW); polling otherwise.
     watcher._notify = core.notify()
     if watcher._notify then
-      watcher.backend = "inotify"
+      watcher.backend = core.notify_backend or "inotify"
     end
   end
   for _, p in ipairs(paths or {}) do

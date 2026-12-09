@@ -24,7 +24,9 @@
 
 #include "lauxlib.h"
 
+#ifndef _WIN32
 #include <dirent.h>
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -46,16 +48,13 @@
 #endif
 #include <time.h>
 #include <unistd.h>
+#include "std/winfs.h" /* last: on Windows it takes over open, stat, mkdir... (UTF-8 names, POSIX answers) */
 
-/* The times of a stat: nanoseconds on Linux and macOS (which names them differently), seconds on Windows. */
+/* The times of a stat: nanoseconds on Linux, macOS (which names them differently) and Windows (winfs.h's own stat). */
 #if defined(_WIN32)
-static struct timespec luna_stat_seconds(time_t t) {
-    struct timespec ts = {t, 0};
-    return ts;
-}
-#define LUNA_MTIM(info) luna_stat_seconds((info)->st_mtime)
-#define LUNA_ATIM(info) luna_stat_seconds((info)->st_atime)
-#define LUNA_CTIM(info) luna_stat_seconds((info)->st_ctime)
+#define LUNA_MTIM(info) ((info)->st_mtim)
+#define LUNA_ATIM(info) ((info)->st_atim)
+#define LUNA_CTIM(info) ((info)->st_ctim)
 #elif defined(__APPLE__)
 #define LUNA_MTIM(info) ((info)->st_mtimespec)
 #define LUNA_ATIM(info) ((info)->st_atimespec)
@@ -545,37 +544,15 @@ static void push_mode(lua_State *L, mode_t mode) {
 }
 
 #ifdef _WIN32
-/* The file's identity on Windows (the volume's serial and the file index), which `struct stat` does not carry (st_ino is
- * 16 bits and zero for most files): what fs.walk's loop check compares. 0 when the file cannot be opened. */
-static int win_identity(const char *path, double *inode, double *device) {
-    wchar_t wide[32768];
-    if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 32768) <= 0)
-        return 0;
-    HANDLE h = CreateFileW(wide, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
-                           FILE_FLAG_BACKUP_SEMANTICS, NULL);
-    if (h == INVALID_HANDLE_VALUE)
-        return 0;
-    BY_HANDLE_FILE_INFORMATION information;
-    int ok = GetFileInformationByHandle(h, &information);
-    CloseHandle(h);
-    if (!ok)
-        return 0;
-    *inode = (double)(((unsigned long long)information.nFileIndexHigh << 32 | information.nFileIndexLow) &
-                      0x1FFFFFFFFFFFFFULL);
-    *device = (double)information.dwVolumeSerialNumber;
-    return 1;
-}
-#endif
-
-#ifdef _WIN32
 /* Is the path an AF_UNIX socket file? The C library calls it a regular file: it is a reparse point whose tag is
  * IO_REPARSE_TAG_AF_UNIX (0x80000023), which the find data carries. */
 static int win_is_socket(const char *path) {
-    wchar_t wide[32768];
-    if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 32768) <= 0)
+    wchar_t *wide = luna_widen(path);
+    if (!wide)
         return 0;
     WIN32_FIND_DATAW found;
     HANDLE h = FindFirstFileW(wide, &found);
+    free(wide);
     if (h == INVALID_HANDLE_VALUE)
         return 0;
     FindClose(h);
@@ -585,12 +562,7 @@ static int win_is_socket(const char *path) {
 
 static void push_stat(lua_State *L, const struct stat *info, const char *path) {
     double inode = (double)info->st_ino, device = (double)info->st_dev;
-#ifdef _WIN32
-    /* (st_ino is 16 bits and zero for most files: when the file cannot be opened the identity is unknown, 0, and not a
-     * number that two files may share) */
-    if (!win_identity(path, &inode, &device))
-        inode = device = 0;
-#else
+#ifndef _WIN32
     (void)path;
 #endif
     lua_createtable(L, 0, 11);
@@ -703,10 +675,7 @@ static int core_remove(lua_State *L) {
     const char *func = luaL_checkstring(L, 2);
     struct stat info;
 #ifdef _WIN32
-    if (luna_fs_win32_unpin(path)) { /* (a FIFO: its pipe is let go) */
-        lua_pushboolean(L, 1);
-        return 1;
-    }
+    luna_fs_win32_unpin(path); /* (a FIFO: its pipe is let go, and its marker file is removed below) */
 #endif
     if (lstat(path, &info) != 0)
         return luna_std_fail_errno(L, func, path, errno);
@@ -714,7 +683,7 @@ static int core_remove(lua_State *L) {
     /* (a file or directory with the read-only bit cannot be removed there, where POSIX only looks at the directory
      * that holds it: the bit is cleared first, as `chmod u+w` before an `rm` would) */
     if (!(info.st_mode & _S_IWRITE))
-        _chmod(path, _S_IREAD | _S_IWRITE);
+        chmod(path, 0666);
 #endif
     if (S_ISDIR(info.st_mode)) {
         if (rmdir(path) != 0)
@@ -848,32 +817,34 @@ static int core_touch(lua_State *L) {
     double mtime = now ? 0 : luaL_checknumber(L, 2);
     const char *func = luaL_checkstring(L, 3);
 #ifdef _WIN32
-    /* (the C library cannot open a directory: its times are set through a handle opened with backup semantics) */
-    struct stat existing;
-    if (stat(path, &existing) == 0 && S_ISDIR(existing.st_mode)) {
-        wchar_t wide[32768];
-        if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 32768) <= 0)
-            return luna_std_fail_errno(L, func, path, ENAMETOOLONG);
-        HANDLE h = CreateFileW(wide, FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
-                               OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
-        if (h == INVALID_HANDLE_VALUE)
-            return luna_std_fail_errno(L, func, path, EACCES);
-        FILETIME at;
-        if (now) {
-            GetSystemTimeAsFileTime(&at);
-        } else {
-            ULARGE_INTEGER ticks;
-            ticks.QuadPart = (ULONGLONG)(mtime * 1e7) + 116444736000000000ULL;
-            at.dwLowDateTime = ticks.LowPart;
-            at.dwHighDateTime = ticks.HighPart;
+    /* (times are set through a handle that asks only to write attributes: it works on directories and on read-only
+     * files, as utimensat does; a missing file is created first) */
+    struct timespec stamps[2];
+    if (now) {
+        stamps[0].tv_nsec = stamps[1].tv_nsec = UTIME_NOW;
+        stamps[0].tv_sec = stamps[1].tv_sec = 0;
+    } else {
+        double whole = floor(mtime);
+        stamps[0].tv_sec = (time_t)whole;
+        stamps[0].tv_nsec = (long)llround((mtime - whole) * 1e9);
+        if (stamps[0].tv_nsec >= 1000000000L) {
+            stamps[0].tv_sec += 1;
+            stamps[0].tv_nsec -= 1000000000L;
         }
-        BOOL set = SetFileTime(h, NULL, &at, &at);
-        CloseHandle(h);
-        if (!set)
-            return luna_std_fail_errno(L, func, path, EACCES);
-        lua_pushboolean(L, 1);
-        return 1;
+        stamps[1] = stamps[0];
     }
+    int stamped = luna_utimens_path(path, stamps);
+    if (stamped != 0 && errno == ENOENT) {
+        int created = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0666);
+        if (created < 0)
+            return luna_std_fail_errno(L, func, path, errno);
+        close(created);
+        stamped = luna_utimens_path(path, stamps);
+    }
+    if (stamped != 0)
+        return luna_std_fail_errno(L, func, path, errno);
+    lua_pushboolean(L, 1);
+    return 1;
 #endif
     int fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0666);
     if (fd < 0 && errno == EISDIR)
@@ -906,56 +877,12 @@ static int core_touch(lua_State *L) {
 /* --- Paths on disk ------------------------------------------------------------------ */
 
 /* realpath(path, func) */
-#ifdef _WIN32
-/* The path as Windows names the file: long names (`RUNNER~1` is `runneradmin`), the case on disk and no links, with `/`
- * for the separator; NULL when it cannot be asked (the caller keeps the C library's answer). */
-static char *win_canonical(const char *path) {
-    wchar_t wide[32768];
-    if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 32768) <= 0)
-        return NULL;
-    HANDLE h = CreateFileW(wide, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
-                           FILE_FLAG_BACKUP_SEMANTICS, NULL);
-    if (h == INVALID_HANDLE_VALUE)
-        return NULL;
-    DWORD got = GetFinalPathNameByHandleW(h, wide, 32768, VOLUME_NAME_DOS);
-    CloseHandle(h);
-    if (got == 0 || got >= 32768)
-        return NULL;
-    const wchar_t *name = wide;
-    if (wcsncmp(name, L"\\\\?\\UNC\\", 8) == 0) {
-        wide[6] = L'\\'; /* \\?\UNC\server\share -> \\server\share */
-        name = wide + 6;
-    } else if (wcsncmp(name, L"\\\\?\\", 4) == 0) {
-        name = wide + 4;
-    }
-    int size = WideCharToMultiByte(CP_UTF8, 0, name, -1, NULL, 0, NULL, NULL);
-    if (size <= 0)
-        return NULL;
-    char *out = (char *)malloc((size_t)size);
-    if (!out)
-        return NULL;
-    WideCharToMultiByte(CP_UTF8, 0, name, -1, out, size, NULL, NULL);
-    for (char *c = out; *c; ++c) {
-        if (*c == '\\')
-            *c = '/';
-    }
-    return out;
-}
-#endif
-
 static int core_realpath(lua_State *L) {
     const char *path = luaL_checkstring(L, 1);
     const char *func = luaL_checkstring(L, 2);
     char *resolved = realpath(path, NULL);
     if (!resolved)
         return luna_std_fail_errno(L, func, path, errno);
-#ifdef _WIN32
-    char *canonical = win_canonical(resolved);
-    if (canonical) {
-        free(resolved);
-        resolved = canonical;
-    }
-#endif
     lua_pushstring(L, resolved);
     free(resolved);
     return 1;
@@ -1419,15 +1346,15 @@ static int core_open(lua_State *L) {
     int flags, readable = 0, writable = 1;
     const char *stdio_mode;
     if (strcmp(how, "r") == 0) {
-        flags = O_RDONLY, readable = 1, writable = 0, stdio_mode = "r";
+        flags = O_RDONLY, readable = 1, writable = 0, stdio_mode = "rb";
     } else if (strcmp(how, "w") == 0) {
-        flags = O_WRONLY | O_CREAT | O_TRUNC, stdio_mode = "w";
+        flags = O_WRONLY | O_CREAT | O_TRUNC, stdio_mode = "wb";
     } else if (strcmp(how, "a") == 0) {
-        flags = O_WRONLY | O_CREAT | O_APPEND, stdio_mode = "a";
+        flags = O_WRONLY | O_CREAT | O_APPEND, stdio_mode = "ab";
     } else if (strcmp(how, "rw") == 0) {
-        flags = O_RDWR, readable = 1, stdio_mode = "r+";
+        flags = O_RDWR, readable = 1, stdio_mode = "r+b";
     } else if (strcmp(how, "x") == 0) {
-        flags = O_WRONLY | O_CREAT | O_EXCL, stdio_mode = "w";
+        flags = O_WRONLY | O_CREAT | O_EXCL, stdio_mode = "wb";
     } else {
         return luaL_argerror(L, 2, "invalid how");
     }
@@ -1496,8 +1423,221 @@ static int core_pause(lua_State *L) {
     return 0;
 }
 
-#ifndef __linux__
-/* No inotify here (macOS, Windows): fs.watch polls, as it does whenever core.notify() fails. */
+#if defined(_WIN32)
+/* ReadDirectoryChangesW, for fs.watch: one overlapped read per watched directory, all signalling one event that
+ * @std.async can wait on (`fd`). Like inotify here it is only a wake-up: fs.lua rescans what it watches. */
+#define NOTIFY_TYPE "std.fs.notify"
+#define WATCH_BYTES 65536
+#define WATCH_FILTER                                                                                             \
+    (FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_ATTRIBUTES |               \
+     FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_CREATION)
+
+typedef struct {
+    HANDLE dir;
+    OVERLAPPED overlapped;
+    DWORD *buffer;
+    int id;
+    int armed; /* a read is pending (or completed and not yet taken) */
+} Watch;
+
+typedef struct {
+    HANDLE event; /* NULL once closed */
+    Watch **watches;
+    int count;
+    int capacity;
+    int next;
+} Notify;
+
+static Notify *check_notify(lua_State *L) {
+    Notify *n = (Notify *)luaL_checkudata(L, 1, NOTIFY_TYPE);
+    if (!n->event)
+        luaL_error(L, "attempt to use a closed watcher");
+    return n;
+}
+
+static int watch_arm(Notify *n, Watch *w) {
+    memset(&w->overlapped, 0, sizeof w->overlapped);
+    w->overlapped.hEvent = n->event;
+    w->armed = ReadDirectoryChangesW(w->dir, w->buffer, WATCH_BYTES, FALSE, WATCH_FILTER, NULL, &w->overlapped, NULL);
+    return w->armed;
+}
+
+/* Cancels the pending read and waits until the system is done with the buffer (a shared event cannot be waited on for
+ * that: another watch may have set it), then frees everything. A read that never completes keeps its buffer. */
+static void watch_free(Watch *w) {
+    int released = 1;
+    if (w->armed) {
+        CancelIoEx(w->dir, &w->overlapped);
+        for (int tries = 0; !HasOverlappedIoCompleted(&w->overlapped); ++tries) {
+            if (tries > 2000) {
+                released = 0;
+                break;
+            }
+            Sleep(1);
+        }
+    }
+    CloseHandle(w->dir);
+    if (released)
+        free(w->buffer);
+    free(w);
+}
+
+/* notify() -> handle | nil, message, code */
+static int core_notify(lua_State *L) {
+    HANDLE event = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (!event)
+        return luna_std_fail_errno(L, "fs.watch", "ReadDirectoryChangesW", ENOMEM);
+    Notify *n = (Notify *)lua_newuserdata(L, sizeof(Notify));
+    memset(n, 0, sizeof *n);
+    n->event = event;
+    n->next = 1;
+    luaL_getmetatable(L, NOTIFY_TYPE);
+    lua_setmetatable(L, -2);
+    return 1;
+}
+
+/* handle:add(dir) -> watch id | nil, message, code */
+static int notify_add(lua_State *L) {
+    Notify *n = check_notify(L);
+    const char *dir = luaL_checkstring(L, 2);
+    wchar_t *wide = luna_widen(dir);
+    if (!wide)
+        return luna_std_fail_errno(L, "fs.watch", dir, errno);
+    DWORD attributes = GetFileAttributesW(wide);
+    if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+        free(wide);
+        return luna_std_fail_errno(L, "fs.watch", dir, ENOTDIR);
+    }
+    HANDLE handle = CreateFileW(wide, FILE_LIST_DIRECTORY, LUNA_WINFS_SHARE, NULL, OPEN_EXISTING,
+                                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, NULL);
+    if (handle == INVALID_HANDLE_VALUE) {
+        int err = luna_winfs_errno(GetLastError(), wide);
+        free(wide);
+        return luna_std_fail_errno(L, "fs.watch", dir, err);
+    }
+    free(wide);
+    Watch *w = (Watch *)calloc(1, sizeof *w);
+    if (w)
+        w->buffer = (DWORD *)malloc(WATCH_BYTES);
+    if (n->count == n->capacity && w) {
+        int grown = n->capacity ? n->capacity * 2 : 8;
+        Watch **bigger = (Watch **)realloc(n->watches, (size_t)grown * sizeof(Watch *));
+        if (bigger) {
+            n->watches = bigger;
+            n->capacity = grown;
+        } else {
+            free(w->buffer);
+            free(w);
+            w = NULL;
+        }
+    }
+    if (!w || !w->buffer) {
+        CloseHandle(handle);
+        return luna_std_fail_errno(L, "fs.watch", dir, ENOMEM);
+    }
+    w->dir = handle;
+    w->id = n->next++;
+    if (!watch_arm(n, w)) {
+        int err = luna_winfs_errno(GetLastError(), NULL);
+        CloseHandle(handle);
+        free(w->buffer);
+        free(w);
+        return luna_std_fail_errno(L, "fs.watch", dir, err);
+    }
+    n->watches[n->count++] = w;
+    lua_pushinteger(L, w->id);
+    return 1;
+}
+
+/* handle:rm(wd): a watch that is already gone is fine */
+static int notify_rm(lua_State *L) {
+    Notify *n = check_notify(L);
+    int id = (int)luaL_checkinteger(L, 2);
+    for (int i = 0; i < n->count; ++i) {
+        if (n->watches[i]->id == id) {
+            watch_free(n->watches[i]);
+            n->watches[i] = n->watches[--n->count];
+            break;
+        }
+    }
+    return 0;
+}
+
+/* Takes what completed and reads again; 1 if there was any. A directory that was removed or renamed completes with an
+ * error and stays unarmed: the rescan finds it gone. */
+static int notify_service(Notify *n) {
+    int any = 0;
+    for (int i = 0; i < n->count; ++i) {
+        Watch *w = n->watches[i];
+        if (!w->armed || !HasOverlappedIoCompleted(&w->overlapped))
+            continue;
+        DWORD bytes;
+        BOOL ok = GetOverlappedResult(w->dir, &w->overlapped, &bytes, FALSE);
+        any = 1;
+        w->armed = 0;
+        if (ok)
+            watch_arm(n, w);
+    }
+    return any;
+}
+
+/* handle:wait(seconds|nil) -> true when events arrived, false on timeout */
+static int notify_wait(lua_State *L) {
+    Notify *n = check_notify(L);
+    DWORD ms = INFINITE;
+    if (!lua_isnoneornil(L, 2)) {
+        double seconds = luaL_checknumber(L, 2);
+        ms = seconds <= 0 ? 0 : seconds > 86400 ? 86400000 : (DWORD)(seconds * 1000 + 0.999);
+    }
+    ResetEvent(n->event);
+    if (notify_service(n)) {
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+    if (WaitForSingleObject(n->event, ms) == WAIT_OBJECT_0) {
+        ResetEvent(n->event);
+        lua_pushboolean(L, notify_service(n));
+        return 1;
+    }
+    lua_pushboolean(L, 0);
+    return 1;
+}
+
+/* handle:fd() -> the event's handle (for @std.async to wait on) */
+static int notify_fd(lua_State *L) {
+    lua_pushinteger(L, (lua_Integer)(intptr_t)check_notify(L)->event);
+    return 1;
+}
+
+static int notify_close(lua_State *L) {
+    Notify *n = (Notify *)luaL_checkudata(L, 1, NOTIFY_TYPE);
+    if (n->event) {
+        for (int i = 0; i < n->count; ++i)
+            watch_free(n->watches[i]);
+        free(n->watches);
+        n->watches = NULL;
+        n->count = n->capacity = 0;
+        CloseHandle(n->event);
+        n->event = NULL;
+    }
+    return 0;
+}
+
+static void register_notify_type(lua_State *L) {
+    static const luaL_Reg methods[] = {
+        {"add", notify_add}, {"close", notify_close}, {"fd", notify_fd},
+        {"rm", notify_rm},   {"wait", notify_wait},   {NULL, NULL},
+    };
+    luaL_newmetatable(L, NOTIFY_TYPE);
+    lua_newtable(L);
+    luaL_register(L, NULL, methods);
+    lua_setfield(L, -2, "__index");
+    lua_pushcfunction(L, notify_close);
+    lua_setfield(L, -2, "__gc");
+    lua_pop(L, 1);
+}
+#elif !defined(__linux__)
+/* No system notifications here (macOS): fs.watch polls, as it does whenever core.notify() fails. */
 static int core_notify(lua_State *L) {
     return luna_std_fail(L, "fs.watch", "unsupported", "the system's notifications are not used on this platform");
 }
@@ -1716,6 +1856,13 @@ int luaopen_std_fs_native(lua_State *L) {
 #endif
     lua_newtable(L);
     luaL_register(L, NULL, functions);
+#if defined(__linux__)
+    lua_pushliteral(L, "inotify");
+    lua_setfield(L, -2, "notify_backend");
+#elif defined(_WIN32)
+    lua_pushliteral(L, "notify"); /* ReadDirectoryChangesW */
+    lua_setfield(L, -2, "notify_backend");
+#endif
 #ifdef _WIN32
     luna_fs_win32_fifo_register(L);
 #endif
