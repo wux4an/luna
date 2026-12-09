@@ -621,7 +621,6 @@ jobs:
           (command -v sha256sum >/dev/null && sha256sum -c "$T/lua.sum") || shasum -a 256 -c "$T/lua.sum"
           mkdir -p deps && tar -xzf "$T/lua.tgz" -C deps
       - name: The bridge suite (luna bridge end to end)
-        continue-on-error: true
         run: |
           luna run tests/run.lua bridge && exit 0
           for f in build/tests/logs/*.log; do echo "=== $f"; head -c 6000 "$f"; done

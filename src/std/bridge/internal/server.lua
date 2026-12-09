@@ -141,6 +141,7 @@ local function send(state, message)
     assert(fs.write(state.ready, ("%012d"):format(state.sent)))
     local rest = frame
     while #rest > 0 do
+      if state.closed then error("the box is closed", 0) end
       local n = assert(state.res:write(rest))
       if n == 0 then
         assert(async.writable(state.res:fd()))
@@ -349,7 +350,8 @@ function server.run(opts)
     local seen = fs.read(opts.dir .. "/gen")
     state.before = function()
       local now = fs.read(opts.dir .. "/gen")
-      if now == seen then return end
+      -- (nil: the host is rewriting the file right now, which Windows can refuse a reader; the next call looks again)
+      if now == nil or now == seen then return end
       seen = now
       local dropped = 0
       for name in pairs(package.loaded) do
@@ -364,10 +366,19 @@ function server.run(opts)
   assert(fs.write(opts.dir .. "/c" .. opts.id .. ".open", "", { mode = "600" }))
   server.current = { id = opts.id, engine = opts.engine, call = function(...) return call_engine(state, ...) end }
   local reader = wire.reader()
-  local ok, failure = pcall(send, state, { kind = "welcome", client = opts.id })
-  if not ok then return tostring(failure) end
+  -- The welcome goes out in a task of its own: on Windows a server pipe takes no write until its client has
+  -- connected, and a client that never opens its answer pipe must not keep the box from reading (and judging) it.
+  local welcome_failure
+  async.spawn(function()
+    local sent, failure = pcall(send, state, { kind = "welcome", client = opts.id })
+    if not sent then welcome_failure = tostring(failure) end
+  end)
   local reason = "bye"
   while true do
+    if welcome_failure then
+      reason = welcome_failure
+      break
+    end
     local ready, message = reader:next()
     if ready == nil then
       reason = "bad message: " .. tostring(message)
@@ -398,9 +409,16 @@ function server.run(opts)
         reason = "read failed: " .. tostring(read_err)
         break
       end
+      -- Windows: nothing came and the client's end has broken (it died: a pipe has no other way to say so, see
+      -- internals/specs/luna-bridge.md); what it wrote before is read first, so a goodbye is never lost.
+      if chunk == "" and state.req.gone and state.req:gone() then
+        reason = "the client is gone"
+        break
+      end
       reader:push(chunk)
     end
   end
+  state.closed = true
   state.req:close()
   state.res:close()
   server.current = nil

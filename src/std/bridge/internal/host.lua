@@ -260,7 +260,8 @@ function host.serve(opts)
           log("client " .. id .. " is gone: dropping it")
           local pipe = fs.fifo(client.base .. ".req")
           if pipe then
-            local frame = wire.frame({ kind = "bye" })
+            -- (a Windows pipe's server end writes toward the client: the box notices the break by itself)
+            local frame = pipe.gone == nil and wire.frame({ kind = "bye" })
             if frame then pipe:write(frame) end
             pipe:close()
           end
@@ -281,7 +282,11 @@ function host.serve(opts)
         local events = watcher:wait(1)
         if events and #events > 0 then
           generation = generation + 1
-          fs.write(dir .. "/gen", tostring(generation))
+          -- (a box may be reading the file: Windows refuses the replacement then, so it is tried again)
+          for _ = 1, 20 do
+            if fs.write(dir .. "/gen", tostring(generation)) then break end
+            async.sleep(0.05)
+          end
           log("modules changed: reload " .. generation)
         end
       end

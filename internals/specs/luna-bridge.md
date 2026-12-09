@@ -128,7 +128,7 @@ luna bridge bundle [-t os/arch]…         a luna binary that holds only what th
   connect. A wrong token is dropped without an answer.
 - **Clients:** each one has its own @std.sandbox box (`path = true` with the bridge's modules
   directory, every @std module). The box's tasks run between messages.
-- **Windows:** named pipes `\\.\pipe\luna-…` when luna has Windows targets (planned). Linux first.
+- **Windows:** named pipes `\\.\pipe\luna-bridge-<hash>-<name>` (`src/std/fs/win32pipe.c`); decision 20 says how a client's death is noticed.
 
 ## `@std.bridge` (luna side)
 
@@ -336,3 +336,14 @@ tests/bridge/                  unit (wire, scan) and end to end: a plain Lua 5.1
     package's modules directory, so the mirror holds it with no new rule; `luna.use` finds it by the mirror's
     layout and reads it with `loadfile`. The error codes of `luna bridge` are E1401 to E1404 (no project, host
     failed, write failed, bundle failed).
+20. **Client liveness on Windows** (2026-12-09). A POSIX client names its process (pid and start time) and the host
+    asks the system. The SDK in plain Lua has no pid on Windows (it sends `0 0`), so the host asks the pipe instead:
+    a client holds its request pipe open while it lives, and `fifo:gone()` is true once a client that was connected
+    has broken its end (`PeekNamedPipe` fails only after the data it left is read, so a goodbye is never lost). Two
+    things differ from a FIFO, and both were bugs: (a) a FIFO opened `r+` reads back what the host writes into it,
+    so the host used to drop a dead client by writing a `bye` into its request pipe; a pipe's server end writes
+    toward the client, so on Windows the box notices by itself (its read returns nothing and `req:gone()` is true:
+    reason "the client is gone") and the host only logs; (b) a server pipe takes no write until its client has
+    connected, so the box sends its welcome from a task of its own: a client that never opens its answer pipe (the
+    malformed frames test) is still read, judged and dropped. The `--dev` generation file is written again when a
+    box is reading it (Windows refuses the replacement), and a box that cannot read it keeps the last generation.

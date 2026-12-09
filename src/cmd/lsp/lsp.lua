@@ -183,8 +183,23 @@ local function serve()
 
   -- TERM, INT and HUP end it as an exit does, LuaLS and its files with it.
   local function signal(name) return function() async.signal(name) end end
-  local ok, race_err = pcall(async.race, up, down, watch, signal("TERM"), signal("INT"), signal("HUP"))
+  -- Which of them ended first, for the editor's log: a server that ends with no exit is the editor's question.
+  local first
+  local function named(name, fn)
+    return function(...)
+      local result = fn(...)
+      first = first or name
+      return result
+    end
+  end
+  local ok, race_err = pcall(async.race, named("the editor's input", up), named("LuaLS's output", down),
+    named("the Luna.toml watcher", watch), named("TERM", signal("TERM")), named("INT", signal("INT")),
+    named("HUP", signal("HUP")))
   if not ok then io.stderr:write("luna lsp: ", tostring(race_err), "\n") end
+  if not exited then
+    io.stderr:write("luna lsp: ended with no exit: ", tostring(first), " ended first; LuaLS ",
+      child:running() and "runs" or "had stopped", "\n")
+  end
   -- LuaLS ended first: the editor is told, so it can start the server again.
   if not exited and not child:running() then show(1, t("luna lsp: LuaLS stopped; restart the language server")) end
   child:close_stdin()

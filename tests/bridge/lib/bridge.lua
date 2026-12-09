@@ -105,6 +105,11 @@ end
 function bridge.with(files, fn)
   local project = bridge.project(files)
   local ok, err = pcall(fn, project)
+  if not ok then
+    -- (what the host said is the first thing a failure needs, and it is gone with the project)
+    local log = fs.read(project:dir() .. "/log")
+    if log then err = tostring(err) .. "\n  the host's log:\n    " .. log:gsub("\n", "\n    ") end
+  end
   project:close()
   if not ok then error(err, 0) end
 end
