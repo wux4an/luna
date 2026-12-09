@@ -20,11 +20,17 @@ local function raw(s)
   return s
 end
 
+-- The names (as `file_of` spells them, in lower case) that two or more pages of the site would share on a file system
+-- that does not tell `User` from `user` (Windows, macOS): set by each `site.build`.
+local folded
+
 ---The page of a module or a type (`@std.fs` -> `std.fs.html`).
 ---@param name string
 ---@return string
 function site.file_of(name)
   local base = name:gsub("^@", ""):gsub("[^%w%._-]", "_")
+  -- A name with capitals that another name differs from only by them keeps its capitals and gets `.case`.
+  if folded and folded[base:lower()] and base ~= base:lower() then base = base .. ".case" end
   -- A module named like a page of the site's own (`src/search.lua`) gets
   -- a page of its own name, `search.module.html`.
   if base == "index" or base == "all" or base == "modules" or base == "search" or base:match("^guide%.") or base:match("^llms") then
@@ -1428,6 +1434,17 @@ end
 ---@return string? message
 ---@return string? code
 function site.build(m, opts)
+  -- (the names that differ only in case are found first: `file_of` spells their pages apart)
+  local seen = {}
+  folded = {}
+  for _, list in ipairs({ m.modules or {}, m.types or {} }) do
+    for _, item in ipairs(list) do
+      local base = item.name:gsub("^@", ""):gsub("[^%w%._-]", "_")
+      local key = base:lower()
+      if seen[key] and seen[key] ~= base then folded[key] = true end
+      seen[key] = seen[key] or base
+    end
+  end
   local default = opts.language or "en"
   local scan = guide_files.scan(opts.guides, default)
   local message, code = guide_files.problem(scan, default, opts.guides)

@@ -10,6 +10,10 @@ src="$root/tests/compiler/src"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 fails=0
+# macOS programs are Mach-O and its bundle has compiler-rt's builtins only: what needs ELF files or the Linux runtimes is
+# skipped there, with the reason (internals/specs/release-pipeline.md, phase 5b, stage 3)
+macos=0; [ "$(uname -s)" = Darwin ] && macos=1
+skip() { echo "skip  $1 ($2)"; }
 
 pass() { echo "ok    $1"; }
 fail() { echo "FAIL  $1"; [ -n "${2:-}" ] && echo "$2" | sed 's/^/      /'; fails=$((fails + 1)); }
@@ -70,36 +74,46 @@ else fail "strip and objcopy invoked through a symlink"; fi
 
 # --- nm / readelf ------------------------------------------------------------------
 got="$(run "$luna" nm "$out/util.o" 2>&1)"
-echo "$got" | grep -q " T util_value$" && pass "nm: lists the defined symbol" || fail "nm: lists the defined symbol" "$got"
+echo "$got" | grep -Eq " T _?util_value$" && pass "nm: lists the defined symbol" || fail "nm: lists the defined symbol" "$got"
 
 got="$(run "$luna" nm -u "$out/hello_g.o" 2>&1)"
-echo "$got" | grep -q " U puts$\| U printf$" && pass "nm -u: lists the undefined symbols" \
+echo "$got" | grep -Eq "( U |^ *)_?(puts|printf)$" && pass "nm -u: lists the undefined symbols" \
     || fail "nm -u: lists the undefined symbols" "$got"
 
-got="$(run "$luna" readelf -h "$out/hello_syms" 2>&1)"
-host_arch="$("$luna" version --verbose 2>/dev/null | sed -n 's/^target: *\([^-]*\)-.*/\1/p')"
-case "$host_arch" in aarch64) machine="AArch64" ;; riscv64) machine="RISC-V" ;; *) machine="Advanced Micro Devices X86-64" ;; esac
-echo "$got" | grep -q "$machine" && echo "$got" | grep -q "EXEC\|DYN" \
-    && pass "readelf -h: reads the ELF header" || fail "readelf -h: reads the ELF header" "$got"
+if [ $macos = 1 ]; then
+    skip "readelf -h, readelf -l, strip: removes .symtab, objcopy: removes the .debug_* sections" "Mach-O files, not ELF"
+else
+    got="$(run "$luna" readelf -h "$out/hello_syms" 2>&1)"
+    host_arch="$("$luna" version --verbose 2>/dev/null | sed -n 's/^target: *\([^-]*\)-.*/\1/p')"
+    case "$host_arch" in aarch64) machine="AArch64" ;; riscv64) machine="RISC-V" ;; *) machine="Advanced Micro Devices X86-64" ;; esac
+    echo "$got" | grep -q "$machine" && echo "$got" | grep -q "EXEC\|DYN" \
+        && pass "readelf -h: reads the ELF header" || fail "readelf -h: reads the ELF header" "$got"
 
-got="$(run "$luna" readelf -lW "$out/hello_syms" 2>&1)"
-echo "$got" | grep -q "LOAD" && ! echo "$got" | grep -q "INTERP" \
-    && pass "readelf -l: static, no INTERP" || fail "readelf -l: static, no INTERP" "$got"
+    got="$(run "$luna" readelf -lW "$out/hello_syms" 2>&1)"
+    echo "$got" | grep -q "LOAD" && ! echo "$got" | grep -q "INTERP" \
+        && pass "readelf -l: static, no INTERP" || fail "readelf -l: static, no INTERP" "$got"
 
-# strip and objcopy, checked section by section with luna readelf.
-sections() { run "$luna" readelf -SW "$1" 2>&1; }
-if sections "$out/hello_syms" | grep -q " \.symtab " && ! sections "$out/hello_stripped" | grep -q " \.symtab "; then
-    pass "strip: removes .symtab"
-else fail "strip: removes .symtab" "$(sections "$out/hello_stripped")"; fi
-if sections "$out/hello_g.o" | grep -q " \.debug_info " && ! sections "$out/hello_nodebug.o" | grep -q " \.debug_"; then
-    pass "objcopy --strip-debug: removes the .debug_* sections"
-else fail "objcopy --strip-debug: removes the .debug_* sections" "$(sections "$out/hello_nodebug.o")"; fi
+    # strip and objcopy, checked section by section with luna readelf.
+    sections() { run "$luna" readelf -SW "$1" 2>&1; }
+    if sections "$out/hello_syms" | grep -q " \.symtab " && ! sections "$out/hello_stripped" | grep -q " \.symtab "; then
+        pass "strip: removes .symtab"
+    else fail "strip: removes .symtab" "$(sections "$out/hello_stripped")"; fi
+    if sections "$out/hello_g.o" | grep -q " \.debug_info " && ! sections "$out/hello_nodebug.o" | grep -q " \.debug_"; then
+        pass "objcopy --strip-debug: removes the .debug_* sections"
+    else fail "objcopy --strip-debug: removes the .debug_* sections" "$(sections "$out/hello_nodebug.o")"; fi
 
-for tool in nm readelf; do ln -s "$luna" "$out/$tool"; done
-if run "$out/nm" "$out/util.o" 2>/dev/null | grep -q "util_value" &&
-   run "$out/readelf" -h "$out/util.o" 2>/dev/null | grep -q "REL"; then
-    pass "nm and readelf invoked through a symlink"
-else fail "nm and readelf invoked through a symlink"; fi
+fi
+
+if [ $macos = 1 ]; then
+    skip "nm and readelf invoked through a symlink" "readelf reads ELF files"
+else
+    for tool in nm readelf; do ln -s "$luna" "$out/$tool"; done
+    if run "$out/nm" "$out/util.o" 2>/dev/null | grep -q "util_value" &&
+       run "$out/readelf" -h "$out/util.o" 2>/dev/null | grep -q "REL"; then
+        pass "nm and readelf invoked through a symlink"
+    else fail "nm and readelf invoked through a symlink"; fi
+
+fi
 
 # --- luna --help -------------------------------------------------------------------
 # Like zig -h: Luna's commands and the drop-in tools, separately.
@@ -121,72 +135,78 @@ done
 run "$luna" version 2>&1 | grep -q "^luna " && pass "luna version" || fail "luna version"
 run "$luna" >/dev/null 2>&1 && fail "luna without a command: exits with an error" || pass "luna without a command: exits with an error"
 
-# --- compiler-rt ---------------------------------------------------------------
-cat > "$out/overflow.c" <<'EOF'
+# --- compiler-rt
+if [ $macos = 1 ]; then
+    skip "UBSan, --coverage, -fprofile-instr-generate, safe-stack and the rejected sanitizers" "the macOS bundle has no compiler-rt runtimes beyond the builtins"
+else
+     ---------------------------------------------------------------
+    cat > "$out/overflow.c" <<'EOF'
 #include <limits.h>
 int main(int argc, char **argv) { int x = INT_MAX; x += argc; return x == 0; }
 EOF
-if log="$(run "$luna" cc -fsanitize=signed-integer-overflow "$out/overflow.c" -o "$out/ubsan" 2>&1)"; then
-    got="$(run "$out/ubsan" 2>&1)"
-    echo "$got" | grep -q "runtime error: signed integer overflow" \
-        && pass "UBSan: detects the overflow at runtime" || fail "UBSan: detects the overflow at runtime" "$got"
-else fail "UBSan: links" "$log"; fi
-
-if log="$(run "$luna" cc -fsanitize=undefined -fsanitize-minimal-runtime "$out/overflow.c" -o "$out/ubsan_min" 2>&1)"; then
-    got="$(run "$out/ubsan_min" 2>&1)"
-    echo "$got" | grep -q "ubsan: add-overflow" \
-        && pass "UBSan (minimal runtime): detects the overflow" || fail "UBSan (minimal runtime): detects the overflow" "$got"
-else fail "UBSan (minimal runtime): links" "$log"; fi
-
-mkdir -p "$out/cov"
-if log="$(run "$luna" cc --coverage -c "$src/hello.c" -o "$out/cov/hello.o" 2>&1 &&
-          run "$luna" cc --coverage "$out/cov/hello.o" -o "$out/cov/hello" 2>&1)"; then
-    run "$out/cov/hello" >/dev/null 2>&1
-    [ -f "$out/cov/hello.gcda" ] && pass "--coverage: writes the .gcda" || fail "--coverage: writes the .gcda" "$(ls "$out/cov")"
-else fail "--coverage: links" "$log"; fi
-
-if log="$(run "$luna" cc -fprofile-instr-generate "$src/hello.c" -o "$out/prof" 2>&1)"; then
-    run LLVM_PROFILE_FILE="$out/hello.profraw" "$out/prof" >/dev/null 2>&1
-    [ -s "$out/hello.profraw" ] && pass "-fprofile-instr-generate: writes the .profraw" \
-        || fail "-fprofile-instr-generate: writes the .profraw"
-else fail "-fprofile-instr-generate: links" "$log"; fi
-
-for bundle in "$root"/lib/luna/targets/*; do
-    arch="$(basename "$bundle")"; arch="${arch%%-*}"
-    [ "$arch" = x86_64 ] && continue
-    qemu="$(command -v "qemu-$arch" || true)"
-    [ -n "$qemu" ] || continue
-    if log="$(run "$luna" cc --target="$arch-linux-musl" -fsanitize=signed-integer-overflow \
-            "$out/overflow.c" -o "$out/ubsan-$arch" 2>&1)"; then
-        got="$(run "$qemu" "$out/ubsan-$arch" 2>&1)"
+    if log="$(run "$luna" cc -fsanitize=signed-integer-overflow "$out/overflow.c" -o "$out/ubsan" 2>&1)"; then
+        got="$(run "$out/ubsan" 2>&1)"
         echo "$got" | grep -q "runtime error: signed integer overflow" \
-            && pass "UBSan cross $arch: detects the overflow (qemu)" || fail "UBSan cross $arch (qemu)" "$got"
-    else fail "UBSan cross $arch: links" "$log"; fi
-done
+            && pass "UBSan: detects the overflow at runtime" || fail "UBSan: detects the overflow at runtime" "$got"
+    else fail "UBSan: links" "$log"; fi
 
-# (compiler-rt has no safe-stack runtime for riscv64)
-if [ "$host_arch" = riscv64 ]; then echo "skip  safe-stack: no runtime for riscv64"
-elif log="$(run "$luna" cc -fsanitize=safe-stack "$src/hello.c" -o "$out/safestack" 2>&1)"; then
-    got="$(run "$out/safestack" 2>&1)"
-    [ "$got" = "hello from C" ] && pass "safe-stack: links and runs" || fail "safe-stack: links and runs" "$got"
-else fail "safe-stack: links" "$log"; fi
+    if log="$(run "$luna" cc -fsanitize=undefined -fsanitize-minimal-runtime "$out/overflow.c" -o "$out/ubsan_min" 2>&1)"; then
+        got="$(run "$out/ubsan_min" 2>&1)"
+        echo "$got" | grep -q "ubsan: add-overflow" \
+            && pass "UBSan (minimal runtime): detects the overflow" || fail "UBSan (minimal runtime): detects the overflow" "$got"
+    else fail "UBSan (minimal runtime): links" "$log"; fi
 
-# These runtimes need the dynamic loader (or intercept functions with
-# dlsym): in a static binary they fail to link or produce a broken
-# binary. luna has to reject them before linking, with its own message.
-for flag in -fsanitize=address -fsanitize=thread -fsanitize=memory -fsanitize=leak \
-            -fsanitize=realtime -fsanitize=fuzzer -fmemory-profile; do
-    got="$(run "$luna" cc "$flag" "$src/hello.c" -o "$out/rejected" 2>&1)"
-    if [ $? -ne 0 ] && echo "$got" | grep -q "is not supported in static binaries" \
-        && ! echo "$got" | grep -q "ld.lld"; then
-        pass "$flag: rejected before linking, with a clear message"
-    else fail "$flag: rejected before linking, with a clear message" "$got"; fi
-done
-[ -e "$out/rejected" ] && fail "rejected sanitizers: leave no binary" || pass "rejected sanitizers: leave no binary"
+    mkdir -p "$out/cov"
+    if log="$(run "$luna" cc --coverage -c "$src/hello.c" -o "$out/cov/hello.o" 2>&1 &&
+              run "$luna" cc --coverage "$out/cov/hello.o" -o "$out/cov/hello" 2>&1)"; then
+        run "$out/cov/hello" >/dev/null 2>&1
+        [ -f "$out/cov/hello.gcda" ] && pass "--coverage: writes the .gcda" || fail "--coverage: writes the .gcda" "$(ls "$out/cov")"
+    else fail "--coverage: links" "$log"; fi
 
-got="$(run "$luna" cc -fsanitize=address -c "$src/hello.c" -o "$out/asan.o" 2>&1)" \
-    && pass "-fsanitize=address with -c: compiles (the rejection happens at link time)" \
-    || fail "-fsanitize=address with -c: compiles (the rejection happens at link time)" "$got"
+    if log="$(run "$luna" cc -fprofile-instr-generate "$src/hello.c" -o "$out/prof" 2>&1)"; then
+        run LLVM_PROFILE_FILE="$out/hello.profraw" "$out/prof" >/dev/null 2>&1
+        [ -s "$out/hello.profraw" ] && pass "-fprofile-instr-generate: writes the .profraw" \
+            || fail "-fprofile-instr-generate: writes the .profraw"
+    else fail "-fprofile-instr-generate: links" "$log"; fi
+
+    for bundle in "$root"/lib/luna/targets/*; do
+        arch="$(basename "$bundle")"; arch="${arch%%-*}"
+        [ "$arch" = x86_64 ] && continue
+        qemu="$(command -v "qemu-$arch" || true)"
+        [ -n "$qemu" ] || continue
+        if log="$(run "$luna" cc --target="$arch-linux-musl" -fsanitize=signed-integer-overflow \
+                "$out/overflow.c" -o "$out/ubsan-$arch" 2>&1)"; then
+            got="$(run "$qemu" "$out/ubsan-$arch" 2>&1)"
+            echo "$got" | grep -q "runtime error: signed integer overflow" \
+                && pass "UBSan cross $arch: detects the overflow (qemu)" || fail "UBSan cross $arch (qemu)" "$got"
+        else fail "UBSan cross $arch: links" "$log"; fi
+    done
+
+    # (compiler-rt has no safe-stack runtime for riscv64)
+    if [ "$host_arch" = riscv64 ]; then echo "skip  safe-stack: no runtime for riscv64"
+    elif log="$(run "$luna" cc -fsanitize=safe-stack "$src/hello.c" -o "$out/safestack" 2>&1)"; then
+        got="$(run "$out/safestack" 2>&1)"
+        [ "$got" = "hello from C" ] && pass "safe-stack: links and runs" || fail "safe-stack: links and runs" "$got"
+    else fail "safe-stack: links" "$log"; fi
+
+    # These runtimes need the dynamic loader (or intercept functions with
+    # dlsym): in a static binary they fail to link or produce a broken
+    # binary. luna has to reject them before linking, with its own message.
+    for flag in -fsanitize=address -fsanitize=thread -fsanitize=memory -fsanitize=leak \
+                -fsanitize=realtime -fsanitize=fuzzer -fmemory-profile; do
+        got="$(run "$luna" cc "$flag" "$src/hello.c" -o "$out/rejected" 2>&1)"
+        if [ $? -ne 0 ] && echo "$got" | grep -q "is not supported in static binaries" \
+            && ! echo "$got" | grep -q "ld.lld"; then
+            pass "$flag: rejected before linking, with a clear message"
+        else fail "$flag: rejected before linking, with a clear message" "$got"; fi
+    done
+    [ -e "$out/rejected" ] && fail "rejected sanitizers: leave no binary" || pass "rejected sanitizers: leave no binary"
+
+    got="$(run "$luna" cc -fsanitize=address -c "$src/hello.c" -o "$out/asan.o" 2>&1)" \
+        && pass "-fsanitize=address with -c: compiles (the rejection happens at link time)" \
+        || fail "-fsanitize=address with -c: compiles (the rejection happens at link time)" "$got"
+
+fi
 
 echo
 [ "$fails" -eq 0 ] && echo "all tool tests passed" || echo "$fails tool test(s) failed"

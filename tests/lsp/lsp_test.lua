@@ -607,7 +607,8 @@ test("the translator gives the same chunk in LuaLS (Lua 5.5) as in luna (5.1)", 
       expected[#expected + 1] = #code .. "\n" .. code
     end
     local result = assert(luals.run_script(script, files))
-    test.eq(result.stdout, table.concat(expected), result.stderr)
+    -- (LuaLS writes lines with CRLF to a pipe on Windows)
+    test.eq((result.stdout:gsub("\r\n", "\n")), table.concat(expected), result.stderr)
   end)
 end)
 
@@ -782,17 +783,18 @@ test("messages luna cannot read do not end the server", function()
   end)
 end)
 
-test("TERM ends the server, LuaLS with it, and nothing is left in the cache", function()
-  with_server(LINTED, function(c, _, cache)
-    c:initialize()
-    c:ask("textDocument/hover", c:open("src/main.lua"), 0, 7)
-    test.ok(#client.processes(cache) > 0)
-    c.child:kill("TERM")
-    test.eq(c:finish(), 1)
-    test.eq(client.processes(cache), {})
-    test.eq(#fs.list(cache .. "/luals"), 1) -- only meta-<version>
+posix("TERM ends the server, LuaLS with it, and nothing is left in the cache", "no signals: kill ends the process",
+  function()
+    with_server(LINTED, function(c, _, cache)
+      c:initialize()
+      c:ask("textDocument/hover", c:open("src/main.lua"), 0, 7)
+      test.ok(#client.processes(cache) > 0)
+      c.child:kill("TERM")
+      test.eq(c:finish(), 1)
+      test.eq(client.processes(cache), {})
+      test.eq(#fs.list(cache .. "/luals"), 1) -- only meta-<version>
+    end)
   end)
-end)
 
 -- The diagnostics with `code`, as "line:character" of their starts.
 local function starts(list, code)

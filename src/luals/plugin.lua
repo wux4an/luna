@@ -93,7 +93,13 @@ function OnSetText(uri, text)
     local found, workspace = pcall(require, "workspace")
     local root_uri = found and workspace.getRootUri(uri)
     local root = root_uri and furi.decode(root_uri)
-    if path and root and path == root:gsub("/$", "") .. "/" .. BUILD_SCRIPT then
+    -- (Windows: the same file may come with either slash and a drive in either case)
+    local function same(a, b)
+      a, b = a:gsub("\\", "/"), b:gsub("\\", "/")
+      if package.config:sub(1, 1) == "\\" then a, b = a:lower(), b:lower() end
+      return a == b
+    end
+    if path and root and same(path, root:gsub("/$", "") .. "/" .. BUILD_SCRIPT) then
       local edits, init = {}, 1
       while true do
         local first, last = text:find("[\"']@?std%.build[\"']", init)

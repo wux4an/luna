@@ -470,6 +470,14 @@ static int fifo_fd(lua_State *L) {
     return 1;
 }
 
+/* fifo:gone() -> false: only Windows' pipes know that the other end broke (win32pipe.c); here the bridge names
+ * its clients' processes instead. */
+static int fifo_gone(lua_State *L) {
+    (void)check_fifo(L);
+    lua_pushboolean(L, 0);
+    return 1;
+}
+
 static int fifo_close(lua_State *L) {
     Fifo *fifo = (Fifo *)luaL_checkudata(L, 1, FIFO_TYPE);
     if (fifo->fd >= 0) {
@@ -492,7 +500,8 @@ static int fifo_gc(lua_State *L) {
 
 static void register_fifo_type(lua_State *L) {
     static const luaL_Reg methods[] = {
-        {"close", fifo_close}, {"fd", fifo_fd}, {"read", fifo_read}, {"write", fifo_write}, {NULL, NULL},
+        {"close", fifo_close}, {"fd", fifo_fd}, {"gone", fifo_gone}, {"read", fifo_read}, {"write", fifo_write},
+        {NULL, NULL},
     };
     luaL_newmetatable(L, FIFO_TYPE);
     lua_newtable(L);

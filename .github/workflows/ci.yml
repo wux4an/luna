@@ -457,9 +457,10 @@ jobs:
           name: luna-macos-${{ matrix.tag }}
       - name: Unpack
         run: |
-          mkdir -p "$RUNNER_TEMP/luna"
-          tar -xzf luna-macos-${{ matrix.tag }}.tar.gz -C "$RUNNER_TEMP/luna"
-          echo "$RUNNER_TEMP/luna" >> "$GITHUB_PATH"
+          # (in the checkout, as the Linux jobs do: some tests need luna's own tree, src/std and docs/, beside luna)
+          tar -xzf luna-macos-${{ matrix.tag }}.tar.gz -C .
+          echo "$PWD" >> "$GITHUB_PATH"
+          echo "LUNA_CACHE_DIR=$RUNNER_TEMP/luna-cache" >> "$GITHUB_ENV"
       - name: luna runs
         run: |
           luna version
@@ -479,6 +480,19 @@ jobs:
           printf '#include <iostream>\nint main(){std::cout<<"c++\\n";}\n' > b.cpp
           luna cc a.c -o a && ./a
           luna c++ b.cpp -o b && ./b
+      - name: Lua 5.1.5, the bridge's stand-in engine (scripts/deps.lock's pin)
+        run: |
+          T="$(cygpath -u "$RUNNER_TEMP" 2>/dev/null || echo "$RUNNER_TEMP")"
+          curl -fsSL https://www.lua.org/ftp/lua-5.1.5.tar.gz -o "$T/lua.tgz"
+          echo "2640fc56a795f29d28ef15e13c34a47e223960b0240e8cb0a82d9b0738695333  $T/lua.tgz" > "$T/lua.sum"
+          (command -v sha256sum >/dev/null && sha256sum -c "$T/lua.sum") || shasum -a 256 -c "$T/lua.sum"
+          mkdir -p deps && tar -xzf "$T/lua.tgz" -C deps
+      - name: The bridge suite (luna bridge end to end)
+        continue-on-error: true
+        run: |
+          luna run tests/run.lua bridge && exit 0
+          for f in build/tests/logs/*.log; do echo "=== $f"; head -c 6000 "$f"; done
+          exit 1
       - name: The lint, fmt, lsp and doc suites
         continue-on-error: true
         run: |
@@ -567,10 +581,10 @@ jobs:
           name: luna-windows-amd64
       - name: Unpack
         run: |
+          # (in the checkout, as the Linux jobs do: some tests need luna's own tree, src/std and docs/, beside luna)
           T="$(cygpath -u "$RUNNER_TEMP")"
-          mkdir -p "$T/luna"
-          tar -xzf luna-windows-amd64.tar.gz -C "$T/luna"
-          echo "$(cygpath -w "$T/luna")" >> "$GITHUB_PATH"
+          tar -xzf luna-windows-amd64.tar.gz -C .
+          echo "$(cygpath -w "$PWD")" >> "$GITHUB_PATH"
           echo "LUNA_CACHE_DIR=$(cygpath -w "$T/luna-cache")" >> "$GITHUB_ENV"
       - name: luna runs
         run: |
@@ -592,59 +606,6 @@ jobs:
           printf '#include <iostream>\nint main(){std::cout<<"c++\\n";}\n' > b.cpp
           luna cc a.c -o a.exe && ./a.exe
           luna c++ b.cpp -o b.exe && ./b.exe
-      - name: LuaLS by hand (diagnostics)
-        continue-on-error: true
-        run: |
-          L="$(cygpath -m "$RUNNER_TEMP")/luna/lib/luna/tools/luals"
-          ls -la "$L" "$L/bin" | head -30
-          cd "$(cygpath -u "$RUNNER_TEMP")" && mkdir -p ls && cd ls && printf 'print(1)\n' > a.lua
-          "$L/bin/lua-language-server.exe" --version || true
-          "$L/bin/lua-language-server.exe" --check=. --checklevel=Hint --logpath=log --metapath=meta 2>&1 | tail -40 || true
-          tail -40 log/*.log 2>/dev/null || true
-      - name: lint, fmt and doc by hand (diagnostics)
-        continue-on-error: true
-        run: |
-          set +e
-          cd "$(cygpath -u "$RUNNER_TEMP")"
-          luna init diag --no-git > /dev/null
-          cd diag
-          L="$(cygpath -m "$RUNNER_TEMP")/luna/lib/luna/tools/luals"
-          printf 'indent_style=space\n\nsrc/main.lua\tout.lua\n' > req.txt
-          "$L/bin/lua-language-server.exe" "$L/luna/format.lua" req.txt; echo "format.lua by hand: exit $?"
-          ls -la out.lua
-          cat > cap.lua <<'LUA'
-          local p = require("@std.process")
-          local r = assert(p.run({"cmd", "/c", "echo hi"}))
-          print("cmd:", r.code, #r.stdout, r.stdout, #r.stderr)
-          r = assert(p.run({arg[1] .. "/bin/lua-language-server.exe", arg[1] .. "/luna/format.lua", "req.txt"}))
-          print("luals:", r.code, #r.stdout, r.stdout, #r.stderr, r.stderr)
-          r = assert(p.run({arg[1] .. "/bin/lua-language-server.exe", arg[1] .. "/luna/format.lua", "req.txt"}, {stdin = "inherit"}))
-          print("luals inherit:", r.code, #r.stdout, r.stdout)
-          r = assert(p.run({os.getenv("LUNA_WINDOWS_EXE") or "luna", "version"}))
-          print("luna version:", r.code, #r.stdout, r.stdout)
-          LUA
-          luna run cap.lua "$L"
-          cat > walk.lua <<'LUA'
-          local fs = require("@std.fs")
-          for e in fs.walk(".") do print("walk", e.path, e.type, e.err, e.code) end
-          print("list", table.concat(fs.list("src") or {}, ","))
-          local st = fs.stat(".")
-          print("stat .", st and st.type, st and st.inode, st and st.device)
-          local fmt = require("luna.cmd.fmt.format")
-          local files, err = fmt.collect({ "." }, fs.absolute("."), nil)
-          print("collect", files and #files, err)
-          LUA
-          luna run walk.lua
-          luna fmt --check src; echo "fmt --check src: exit $?"
-          luna fmt --check src/main.lua; echo "fmt --check file: exit $?"
-          luna fmt --check; echo "fmt --check: exit $?"
-          luna lint; echo "lint: exit $?"
-          luna doc --format md | head -5; echo "doc: exit $?"
-          printf -- '--- A module.\nlocal m = {}\n--- Says hi.\n---@param name string\nfunction m.hi(name) return name end\nreturn m\n' > src/doc_probe.lua
-          LUNA_DEBUG_LUALS=1 luna doc src/doc_probe.lua 2>&1 | head -60; echo "doc file: exit $?"
-          body='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}'
-          (printf 'Content-Length: %s\r\n\r\n%s' "${#body}" "$body"; sleep 15) | LUNA_DEBUG_LUALS=1 luna lsp 2>&1 | head -c 2500; echo "lsp: exit $?"
-          luna test; echo "test: exit $?"
       # LuaLS compiled by luna for Windows: lint, fmt, lsp and doc work in a project (Lucero's one release condition)
       - name: lint, fmt and doc in a project
         run: |
@@ -655,6 +616,19 @@ jobs:
           luna lint
           luna doc --format md > /dev/null
           luna test
+      - name: Lua 5.1.5, the bridge's stand-in engine (scripts/deps.lock's pin)
+        run: |
+          T="$(cygpath -u "$RUNNER_TEMP" 2>/dev/null || echo "$RUNNER_TEMP")"
+          curl -fsSL https://www.lua.org/ftp/lua-5.1.5.tar.gz -o "$T/lua.tgz"
+          echo "2640fc56a795f29d28ef15e13c34a47e223960b0240e8cb0a82d9b0738695333  $T/lua.tgz" > "$T/lua.sum"
+          (command -v sha256sum >/dev/null && sha256sum -c "$T/lua.sum") || shasum -a 256 -c "$T/lua.sum"
+          mkdir -p deps && tar -xzf "$T/lua.tgz" -C deps
+      - name: The bridge suite (luna bridge end to end)
+        continue-on-error: true
+        run: |
+          luna run tests/run.lua bridge && exit 0
+          for f in build/tests/logs/*.log; do echo "=== $f"; head -c 6000 "$f"; done
+          exit 1
       - name: The lint, fmt, lsp and doc suites
         continue-on-error: true
         run: |

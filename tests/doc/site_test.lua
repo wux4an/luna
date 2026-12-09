@@ -16,7 +16,7 @@ end
 test("a module's page and a type's page", function()
   local p = pages()
   test.snapshot(p["greet.html"], "greet.html")
-  test.snapshot(p["User.html"], "User.html")
+  test.snapshot(p["User.case.html"], "User.case.html")
 end)
 
 test("a page for every module and type, named after it", function()
@@ -24,7 +24,7 @@ test("a page for every module and type, named after it", function()
   for name in pairs(pages()) do names[#names + 1] = name end
   table.sort(names)
   test.eq(names,
-    { "Person.html", "User.html", "counter.html", "greet.html", "slug.html", "src_main.lua.html", "user.html" })
+    { "Person.html", "User.case.html", "counter.html", "greet.html", "slug.html", "src_main.lua.html", "user.html" })
 end)
 
 test("every #anchor of a page is an id of that page, every page link is a page", function()

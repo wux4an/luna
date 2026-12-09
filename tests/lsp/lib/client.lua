@@ -239,13 +239,37 @@ function Client:finish(timeout)
 end
 
 -- The processes whose command line mentions `text` (LuaLS started with a
--- cache directory names it), from /proc.
+-- cache directory names it): /proc on Linux, ps on macOS, PowerShell on Windows.
 function client.processes(text)
   local found = {}
-  for _, name in ipairs(fs.list("/proc") or {}) do
-    if name:match("^%d+$") then
-      local cmdline = fs.read("/proc/" .. name .. "/cmdline")
-      if cmdline and cmdline:find(text, 1, true) then found[#found + 1] = tonumber(name) end
+  if env.os == "linux" then
+    for _, name in ipairs(fs.list("/proc") or {}) do
+      if name:match("^%d+$") then
+        local cmdline = fs.read("/proc/" .. name .. "/cmdline")
+        if cmdline and cmdline:find(text, 1, true) then found[#found + 1] = tonumber(name) end
+      end
+    end
+    return found
+  end
+  local cmd, pattern
+  if env.os == "windows" then
+    local root = os.getenv("SYSTEMROOT") or "C:/Windows"
+    cmd = { root .. "/System32/WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+      "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }" }
+    pattern = "^(%d+)\t(.*)$"
+  else
+    cmd = { "/bin/ps", "-axww", "-o", "pid=,command=" }
+    pattern = "^%s*(%d+)%s+(.*)$"
+  end
+  local result = process.run(cmd, { clear_env = true, env = { SYSTEMROOT = os.getenv("SYSTEMROOT") }, timeout = 60 })
+  if not result or result.code ~= 0 then error("cannot list the processes: " .. tostring(result and result.stderr)) end
+  -- (a command line spells a path as it was given: either slash)
+  local function plain(value) return (value:gsub("\\", "/"):lower()) end
+  local wanted = plain(text)
+  for line in result.stdout:gmatch("[^\r\n]+") do
+    local pid, command = line:match(pattern)
+    if pid and plain(command):find(wanted, 1, true) then
+      found[#found + 1] = tonumber(pid)
     end
   end
   return found

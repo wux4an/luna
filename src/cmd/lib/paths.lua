@@ -15,18 +15,17 @@ function paths.from_cwd(path)
     return path:sub(#cwd + 2)
   end
   local up, base = "", cwd
-  -- (a drive's root, `C:/`, is the top on Windows; a path on another drive has no relative spelling)
-  while base ~= "/" and not base:find("^%a:/?$") and path:sub(1, #base + 1) ~= base .. "/" do
-    base = base:match("^(.*)/[^/]*$")
-    base = base == "" and "/" or base
+  while true do
+    -- (an ancestor of the current directory is `..`s only; a path on another drive has no relative spelling)
+    if path == base then return (up:gsub("/$", "")) end
+    if path:sub(1, #base + 1) == base .. "/" or (base == "/" and path:sub(1, 1) == "/") then break end
+    local parent = base:match("^(.*)/[^/]*$")
+    if not parent or base:find("^%a:/?$") then return path end
+    base = parent == "" and "/" or parent
+    if base:find("^%a:$") then base = base .. "/" end
     up = up .. "../"
   end
-  if base:find("^%a:/?$") then
-    if path:sub(1, #base) ~= base then return path end
-    base = base:sub(-1) == "/" and base:sub(1, -2) or base
-    return up .. path:sub(#base + 2)
-  end
-  return up .. path:sub(base == "/" and 2 or #base + 2)
+  return up .. path:sub(base == "/" and 2 or (base:sub(-1) == "/" and #base + 1 or #base + 2))
 end
 
 ---The first directory on the way from `base` down `relative` that is not

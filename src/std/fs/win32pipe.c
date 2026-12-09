@@ -44,10 +44,12 @@
 #include <string.h>
 #include <wchar.h>
 #include <windows.h>
+#include <sddl.h>
 
 #define PIPE_PREFIX "\\\\.\\pipe\\luna-bridge-"
 #define PIPE_BUFFER 65536
 #define PIPE_WAIT_MS 5
+#define PIPE_WAIT_MAX_MS 40
 #define PIPE_MAX_CHUNK (1u << 20)
 #define FIFO_TYPE "std.fs.fifo"
 
@@ -59,6 +61,8 @@ typedef struct Pipe {
     HANDLE server;
     int refs;
     int connected;
+    int left;    /* a client was connected and is gone: its end broke (the bridge's liveness of a client) */
+    DWORD idle;  /* the pause of the next call that finds no client: it grows while none comes */
 } Pipe;
 
 typedef struct {
@@ -194,6 +198,7 @@ static int pipe_connect(Pipe *p) {
         return 1;
     if (ConnectNamedPipe(p->server, NULL) || GetLastError() == ERROR_PIPE_CONNECTED) {
         p->connected = 1;
+        p->idle = 0;
         return 1;
     }
     /* a client that left before it was connected: the instance must be disconnected first */
@@ -206,6 +211,15 @@ static int pipe_connect(Pipe *p) {
 static void pipe_left(Pipe *p) {
     DisconnectNamedPipe(p->server);
     p->connected = 0;
+    p->left = 1;
+}
+
+/* The pause of a call that found nobody connected: 5 ms at first, doubling while nobody comes, up to 40 ms, so an idle
+ * server costs a few wakeups a second (a client is then noticed 40 ms late at most). A connection resets it. */
+static void pipe_pause(Pipe *p) {
+    DWORD ms = p->idle ? p->idle : PIPE_WAIT_MS;
+    Sleep(ms);
+    p->idle = ms * 2 > PIPE_WAIT_MAX_MS ? PIPE_WAIT_MAX_MS : ms * 2;
 }
 
 static Fifo *check_fifo(lua_State *L) {
@@ -226,6 +240,32 @@ static void fifo_release(Fifo *fifo) {
     fifo->pipe = NULL;
 }
 
+/* A security descriptor that gives the pipe to the user running luna alone (the bridge's pipes carry the host's
+ * requests, and the default descriptor lets any member of Everyone read them). 1 and the descriptor (free it with
+ * LocalFree), or 0. */
+static int user_only(PSECURITY_DESCRIPTOR *out) {
+    HANDLE token;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+        return 0;
+    DWORD size = 0;
+    GetTokenInformation(token, TokenUser, NULL, 0, &size);
+    TOKEN_USER *user = size ? (TOKEN_USER *)malloc(size) : NULL;
+    int ok = 0;
+    if (user && GetTokenInformation(token, TokenUser, user, size, &size)) {
+        LPWSTR sid = NULL;
+        if (ConvertSidToStringSidW(user->User.Sid, &sid)) {
+            wchar_t sddl[256];
+            /* protected DACL, one entry: all access for this user */
+            if (swprintf(sddl, 256, L"D:P(A;;GA;;;%ls)", sid) > 0)
+                ok = ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SDDL_REVISION_1, out, NULL) != 0;
+            LocalFree(sid);
+        }
+    }
+    free(user);
+    CloseHandle(token);
+    return ok;
+}
+
 /* mkfifo(path, mode, func) -> true | nil, message, code (the mode has no meaning here) */
 static int win_mkfifo(lua_State *L) {
     const char *path = luaL_checkstring(L, 1);
@@ -239,9 +279,17 @@ static int win_mkfifo(lua_State *L) {
         free(name);
         return luna_std_fail(L, func, "exists", "%s: exists", path);
     }
+    PSECURITY_DESCRIPTOR descriptor = NULL;
+    if (!user_only(&descriptor)) {
+        unlock_pipes();
+        free(name);
+        return luna_std_fail(L, func, "permission", "%s: cannot restrict the pipe to the current user", path);
+    }
+    SECURITY_ATTRIBUTES attributes = { sizeof attributes, descriptor, FALSE };
     HANDLE server = CreateNamedPipeW(name, PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
         PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, PIPE_BUFFER,
-        PIPE_BUFFER, 0, NULL);
+        PIPE_BUFFER, 0, &attributes);
+    LocalFree(descriptor);
     if (server == INVALID_HANDLE_VALUE) {
         DWORD error = GetLastError();
         /* (FIRST_PIPE_INSTANCE refuses a name that another instance holds with access denied) */
@@ -308,7 +356,7 @@ static int fifo_read(lua_State *L) {
         n = (lua_Integer)PIPE_MAX_CHUNK;
     Pipe *p = fifo->pipe;
     if (p && !pipe_connect(p)) {
-        Sleep(PIPE_WAIT_MS);
+        pipe_pause(p);
         lua_pushliteral(L, "");
         return 1;
     }
@@ -354,7 +402,7 @@ static int fifo_write(lua_State *L) {
     }
     Pipe *p = fifo->pipe;
     if (p && !pipe_connect(p)) {
-        Sleep(PIPE_WAIT_MS);
+        pipe_pause(p);
         lua_pushinteger(L, 0);
         return 1;
     }
@@ -382,6 +430,21 @@ static int fifo_write(lua_State *L) {
     return 1;
 }
 
+/* fifo:gone() -> true when a client was connected to this server end and its end has broken: it died or closed
+ * (a bridge client that cannot name its process: plain Lua on Windows has no pid). The peek fails only once the
+ * data it left is read, so nothing it wrote is lost by learning this. Always false on a client connection. */
+static int fifo_gone(lua_State *L) {
+    Fifo *fifo = check_fifo(L);
+    Pipe *p = fifo->pipe;
+    if (p && p->connected && !p->left) {
+        DWORD available = 0;
+        if (!PeekNamedPipe(fifo->handle, NULL, 0, NULL, &available, NULL))
+            p->left = 1;
+    }
+    lua_pushboolean(L, p && p->left);
+    return 1;
+}
+
 static int fifo_fd(lua_State *L) {
     lua_pushinteger(L, (lua_Integer)(intptr_t)check_fifo(L)->handle);
     return 1;
@@ -406,7 +469,7 @@ static int fifo_gc(lua_State *L) {
  * module's mkfifo and fifo_open (the POSIX ones are not built there). */
 void luna_fs_win32_fifo_register(lua_State *L) {
     static const luaL_Reg methods[] = {
-        {"close", fifo_close}, {"fd", fifo_fd}, {"read", fifo_read}, {"write", fifo_write}, {NULL, NULL},
+        {"close", fifo_close}, {"fd", fifo_fd}, {"gone", fifo_gone}, {"read", fifo_read}, {"write", fifo_write}, {NULL, NULL},
     };
     luaL_newmetatable(L, FIFO_TYPE);
     lua_newtable(L);

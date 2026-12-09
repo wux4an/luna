@@ -2188,6 +2188,20 @@ end
 --- pipe:close()
 --- ```
 ---@field fd fun(self: std.fs.fifo): integer the number the system gives the pipe
+--- Tells whether the program at the other end of the pipe has gone.
+---
+--- On Windows a pipe that had a client connected answers `true` once that client closed its end or died, and the
+--- data it left has been read. Anywhere else, and before a client connected, it answers `false`: the other
+--- systems know a program by its process, not by its pipe.
+---
+--- # Examples
+---
+--- ```lua
+--- local pipe = assert(fs.mkfifo("gone.fifo") and fs.fifo("gone.fifo"))
+--- pipe:gone() --> false
+--- pipe:close()
+--- ```
+---@field gone fun(self: std.fs.fifo): boolean whether a client that was connected has gone
 --- Reads up to `n` bytes, and returns what is there now.
 ---
 --- It returns `""` when nothing is there: wait for the descriptor to be readable and read again.

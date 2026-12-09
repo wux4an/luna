@@ -41,7 +41,10 @@ function format.collect(paths, root, exclude)
       add(path)
     elseif info.type == "dir" then
       for entry in fs.walk(path, { hidden = false }) do
-        if entry.type == "dir" and entry.depth == 1 and SKIP[entry.name] then
+        if entry.err and entry.code ~= "loop" and entry.code ~= "not_found" then
+          -- (a directory that cannot be read is no reason to format less in silence)
+          return nil, entry.err
+        elseif entry.type == "dir" and entry.depth == 1 and SKIP[entry.name] then
           entry:skip()
         elseif entry.type == "file" and entry.name:match("%.lua$") then
           add(entry.path)

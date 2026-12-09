@@ -6,7 +6,8 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 cache="${LUNA_TEST_CACHE:-$root/build/tests/cache}" # shared by the tests (tests/README.md)
 luna="${LUNA:-$root/luna}"
 . "$root/tests/lib/env.sh"
-out="$(mktemp -d)"
+# (the physical path: luna prints real paths, and macOS's /var is /private/var)
+out="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$out"' EXIT
 cd "$root"
 fails=0
@@ -235,7 +236,7 @@ got="$(env -i "$luna" version --verbose 2>&1)"
 base="$(grep -m1 '^version' Luna.toml | cut -d'"' -f2)"
 ok=1
 for field in "version: +$base" "base: +$base$" "name: +" "channel: " "commit: +([0-9a-f]{40}|-)$" "lua: +5\.1\.5$" \
-    "llvm: +[0-9]+\.[0-9]+\.[0-9]+$" "target: +[a-z0-9_]+-unknown-linux-musl$" "backend api: +[0-9]+$"; do
+    "llvm: +[0-9]+\.[0-9]+\.[0-9]+$" "target: +[a-z0-9_]+-[a-z]+(-[a-z]+)*$" "backend api: +[0-9]+$"; do
     echo "$got" | grep -Eq "^$field" || ok=0
 done
 [ $ok = 1 ] \

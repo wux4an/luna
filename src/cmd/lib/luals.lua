@@ -480,6 +480,18 @@ end
 -- it to `dir`'s absolute path as a string, so a script elsewhere climbs
 -- to the root first.
 local function doc_script_path(dir, script)
+  -- (Windows: nothing climbs from one drive to another, so a script on another drive than `dir` is copied, named
+  -- by its content, to the temporary directory when that is `dir`'s drive)
+  local dir_drive, script_drive = dir:match("^(%a):"), script:match("^(%a):")
+  if dir_drive and script_drive and dir_drive:lower() ~= script_drive:lower() then
+    local text = fs.read(script)
+    local temp = require("@std.env").temp_dir()
+    if text and temp and temp:match("^(%a):"):lower() == dir_drive:lower() then
+      local copy = temp .. "/luna-doc-" .. internal.sha256(text):sub(1, 16) .. ".lua"
+      if fs.read(copy) ~= text then fs.write(copy, text, { atomic = true }) end
+      script = copy
+    end
+  end
   local depth = select(2, dir:gsub("/[^/]+", ""))
   -- (Windows: the drive is the one of `dir`, and what climbs stops at its root)
   local plain = script:gsub("^%a:", ""):gsub("^/", "")

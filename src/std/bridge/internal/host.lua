@@ -114,6 +114,22 @@ function host.process_alive(pid, start)
   return host.starttime(pid) == tostring(start)
 end
 
+--- Whether a client is gone. A client that names its process (`pid` and `start`) is gone when that process is. One
+--- that cannot (`0`: the SDK on Windows, plain Lua with no pid of its own) holds its request pipe open for as long as
+--- it lives, so it is gone when that pipe, once connected, has broken (`fifo:gone()`, Windows only).
+---@param client {pid: string|integer, start: string|integer, base: string}
+---@return boolean
+function host.client_gone(client)
+  if tostring(client.pid) ~= "0" and tostring(client.start) ~= "0" then
+    return not host.process_alive(client.pid, client.start)
+  end
+  local pipe = fs.fifo(client.base .. ".req")
+  if not pipe then return false end
+  local gone = pipe.gone ~= nil and pipe:gone() or false
+  pipe:close()
+  return gone
+end
+
 --- Whether a host runs in `dir` (its pid file names a live process: the pid and its start time, so that a
 --- process that reuses the pid is not taken for the host).
 ---@param dir string
@@ -239,7 +255,7 @@ function host.serve(opts)
     while true do
       async.sleep(1)
       for id, client in pairs(clients) do
-        if not client.dropped and not host.process_alive(client.pid, client.start) then
+        if not client.dropped and host.client_gone(client) then
           client.dropped = true
           log("client " .. id .. " is gone: dropping it")
           local pipe = fs.fifo(client.base .. ".req")

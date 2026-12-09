@@ -8,7 +8,7 @@ luna="${LUNA:-$root/luna}"
 cd "$root"
 # A copy outside the repository: its root is a project, and `luna test` in a
 # fixture directory would run the repository's tests.
-fx="$(mktemp -d)"
+fx="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$fx"' EXIT
 cp -r tests/test/fixtures "$fx/fixtures"
 f="$fx/fixtures"
@@ -151,7 +151,7 @@ rm -rf "$snap"
 
 got="$(env -i "$luna" test --bench "$f/bench" 2>&1)"; code=$?
 if [ $code -eq 0 ] && echo "$got" | grep -q "^  concat  *[0-9.]* [nµm]*s/op  ±[0-9.]*%  [0-9 ]* ops/s$" &&
-   echo "$got" | grep -q "^    small  .*   fastest$\|^    larger  .*   fastest$" &&
+   echo "$got" | grep -Eq "^    (small|larger)  .*   fastest$" &&
    echo "$got" | grep -q "× slower$" && echo "$got" | grep -qF "3 benchmark(s) in 1 file(s), 0 failed"; then
     pass "--bench: runs the bench files, lines and comparison"
 else fail "--bench: runs the bench files, lines and comparison" "$got"; fi

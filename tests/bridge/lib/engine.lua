@@ -17,7 +17,8 @@ function engine.lua()
   if compiled then return compiled end
   local cache = os.getenv("LUNA_CACHE_DIR") or assert(fs.temp_dir())
   local dir = cache .. "/bridge-engine"
-  local path = dir .. "/lua51"
+  local windows = env.os == "windows"
+  local path = dir .. "/lua51" .. (windows and ".exe" or "")
   if not fs.is_file(path) then
     assert(fs.mkdir(dir, { parents = true }))
     local sources = {}
@@ -26,8 +27,9 @@ function engine.lua()
         sources[#sources + 1] = "deps/lua-5.1.5/src/" .. name
       end
     end
-    local temp = path .. "." .. tostring(env.pid())
-    local cmd = { engine.LUNA, "cc", "-O1", "-w", "-DLUA_USE_POSIX", "-o", temp }
+    local temp = windows and (dir .. "/lua51-" .. tostring(env.pid()) .. ".exe") or (path .. "." .. tostring(env.pid()))
+    local cmd = { engine.LUNA, "cc", "-O1", "-w", "-o", temp }
+    if not windows then cmd[#cmd + 1] = "-DLUA_USE_POSIX" end
     for _, source in ipairs(sources) do cmd[#cmd + 1] = source end
     local result = assert(process.run(cmd, { timeout = 240 }))
     assert(result.code == 0, result.stderr)

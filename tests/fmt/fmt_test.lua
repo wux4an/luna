@@ -196,24 +196,25 @@ test("codestyle-check reports what sorting requires would change, at its line", 
   fs.remove(dir, { recursive = true })
 end)
 
-posix("a file luna fmt must not rewrite: read-only refused (E0001), hard links kept, a FIFO refused", "modes and FIFOs", function()
-  local dir = tree({ ["ro.lua"] = UGLY, ["a.lua"] = UGLY })
-  assert(fs.chmod(dir .. "/ro.lua", "444"))
-  assert(fs.link(dir .. "/a.lua", dir .. "/b.lua"))
-  local r = luna(dir, { "fmt", "ro.lua", "a.lua" })
-  test.eq(r.code, 1)
-  test.ok(r.stderr:find("error[E0001]: ro.lua: the file is read-only", 1, true), r.stderr)
-  test.eq({ fs.read(dir .. "/ro.lua"), fs.read(dir .. "/a.lua"), fs.read(dir .. "/b.lua") }, { UGLY, PRETTY, PRETTY })
-  test.eq(assert(fs.stat(dir .. "/a.lua")).links, 2)
-  assert(luna(dir, { "cc", "-x", "c", "-", "-o", "mkfifo" }, {
-    stdin = "#include <sys/stat.h>\nint main(int c, char **v) { return mkfifo(v[1], 0600); }\n",
-  }).code == 0)
-  assert(process.run({ dir .. "/mkfifo", dir .. "/ff" }, { clear_env = true }))
-  r = luna(dir, { "fmt", "ff" })
-  test.eq(r.code, 1)
-  test.ok(r.stderr:find("ff is not a file or a directory", 1, true), r.stderr)
-  fs.remove(dir, { recursive = true })
-end)
+posix("a file luna fmt must not rewrite: read-only refused (E0001), hard links kept, a FIFO refused", "modes and FIFOs",
+  function()
+    local dir = tree({ ["ro.lua"] = UGLY, ["a.lua"] = UGLY })
+    assert(fs.chmod(dir .. "/ro.lua", "444"))
+    assert(fs.link(dir .. "/a.lua", dir .. "/b.lua"))
+    local r = luna(dir, { "fmt", "ro.lua", "a.lua" })
+    test.eq(r.code, 1)
+    test.ok(r.stderr:find("error[E0001]: ro.lua: the file is read-only", 1, true), r.stderr)
+    test.eq({ fs.read(dir .. "/ro.lua"), fs.read(dir .. "/a.lua"), fs.read(dir .. "/b.lua") }, { UGLY, PRETTY, PRETTY })
+    test.eq(assert(fs.stat(dir .. "/a.lua")).links, 2)
+    assert(luna(dir, { "cc", "-x", "c", "-", "-o", "mkfifo" }, {
+      stdin = "#include <sys/stat.h>\nint main(int c, char **v) { return mkfifo(v[1], 0600); }\n",
+    }).code == 0)
+    assert(process.run({ dir .. "/mkfifo", dir .. "/ff" }, { clear_env = true }))
+    r = luna(dir, { "fmt", "ff" })
+    test.eq(r.code, 1)
+    test.ok(r.stderr:find("ff is not a file or a directory", 1, true), r.stderr)
+    fs.remove(dir, { recursive = true })
+  end)
 
 test("a long string with spaces at a line's end, or an option that would change the code: left as it is (E0902)",
   function()
