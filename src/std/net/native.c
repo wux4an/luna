@@ -18,74 +18,18 @@
 #define _GNU_SOURCE /* accept4 */
 
 #ifdef _WIN32
-/* Not ported to Windows yet (internals/specs/release-pipeline.md, phase 5b): the address conversions work (the Lua part
- * builds its constants with them when it loads, and luna's own command line loads @std.http, which loads @std.net), every
- * other function of the core raises when called, and `luna build` refuses the module for Windows programs with E0413. */
-#include "lauxlib.h"
-
-#include <string.h>
+/* Winsock (internals/specs/release-pipeline.md, phase 5b, stage 4). A socket is a SOCKET handle that the module keeps
+ * in an int, as it keeps a descriptor elsewhere (a kernel handle's value is small: the poller already does it with
+ * every other handle); the calls below are wrapped so that the body reads as the POSIX one and `errno` carries the
+ * error. AF_UNIX works where Windows has it (10 and later). */
+#define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <afunix.h>
+#include <iphlpapi.h>
+#include <windows.h>
+#endif
 
-static int unavailable(lua_State *L) {
-    return luaL_error(L, "@std.net is not available on Windows yet (E0413)");
-}
-
-static int unavailable_index(lua_State *L) {
-    lua_pushcfunction(L, unavailable);
-    return 1;
-}
-
-static int c_pton(lua_State *L) {
-    size_t size;
-    const char *text = luaL_checklstring(L, 1, &size);
-    unsigned char bytes[16];
-    if (strlen(text) != size) {
-        lua_pushnil(L);
-        return 1;
-    }
-    if (inet_pton(AF_INET, text, bytes) == 1) {
-        lua_pushlstring(L, (const char *)bytes, 4);
-        return 1;
-    }
-    if (inet_pton(AF_INET6, text, bytes) == 1) {
-        lua_pushlstring(L, (const char *)bytes, 16);
-        return 1;
-    }
-    lua_pushnil(L);
-    return 1;
-}
-
-static int c_ntop(lua_State *L) {
-    size_t size;
-    const char *bytes = luaL_checklstring(L, 1, &size);
-    char text[INET6_ADDRSTRLEN];
-    if (size != 4 && size != 16)
-        return luaL_argerror(L, 1, "4 or 16 bytes expected");
-    inet_ntop(size == 4 ? AF_INET : AF_INET6, bytes, text, sizeof text);
-    lua_pushstring(L, text);
-    return 1;
-}
-
-static int c_now(lua_State *L) {
-    LARGE_INTEGER frequency, now;
-    QueryPerformanceFrequency(&frequency);
-    QueryPerformanceCounter(&now);
-    lua_pushnumber(L, (lua_Number)now.QuadPart / (lua_Number)frequency.QuadPart);
-    return 1;
-}
-
-int luaopen_std_net_native(lua_State *L) {
-    static const luaL_Reg functions[] = {{"pton", c_pton}, {"ntop", c_ntop}, {"now", c_now}, {NULL, NULL}};
-    lua_newtable(L);
-    luaL_register(L, NULL, functions);
-    lua_newtable(L);
-    lua_pushcfunction(L, unavailable_index);
-    lua_setfield(L, -2, "__index");
-    lua_setmetatable(L, -2);
-    return 1;
-}
-#else
 #include "std/errors.h"
 #include "std/os.h"
 #include "std/std.h"
@@ -93,30 +37,219 @@ int luaopen_std_net_native(lua_State *L) {
 #include "lauxlib.h"
 #include "lua.h"
 
-#include <arpa/inet.h>
-#include <ifaddrs.h>
 #include <ctype.h>
 #include <errno.h>
-#include <net/if.h>
-#include <netdb.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
-#include <poll.h>
 #include <pthread.h>
-#include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <sys/stat.h>
-#include <sys/un.h>
 #include <time.h>
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
+#endif
+
+#ifndef _WIN32
+#define NET_MSG_TRUNC MSG_TRUNC
+#define SET_IFINDEX(request, index) ((request).imr_ifindex = (int)(index))
+#endif
 
 #ifndef TCP_KEEPIDLE
 #define TCP_KEEPIDLE TCP_KEEPALIVE /* (macOS names the idle time before the first probe so) */
+#endif
+
+#ifdef _WIN32
+#ifndef TCP_KEEPIDLE
+#define TCP_KEEPIDLE 3
+#endif
+#ifndef TCP_KEEPINTVL
+#define TCP_KEEPINTVL 17
+#endif
+#ifndef SIO_UDP_CONNRESET
+#define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
+#endif
+#ifndef EAI_SYSTEM
+#define EAI_SYSTEM (-11) /* (getaddrinfo has no errno here) */
+#endif
+#define MSG_NOSIGNAL 0
+#define NET_MSG_TRUNC 0
+#define SHUT_RD SD_RECEIVE
+#define SHUT_WR SD_SEND
+#define SHUT_RDWR SD_BOTH
+#define ip_mreqn ip_mreq
+#define SET_IFINDEX(request, index) ((request).imr_interface.s_addr = htonl((unsigned)(index)))
+
+/* Winsock's error as the errno of the same meaning: the module's codes and messages follow it. */
+static int wsa_errno(int code) {
+    switch (code) {
+    case 0: return 0;
+    case WSAEWOULDBLOCK: return EWOULDBLOCK;
+    case WSAEINPROGRESS: return EINPROGRESS;
+    case WSAEALREADY: return EALREADY;
+    case WSAENOTSOCK: return ENOTSOCK;
+    case WSAEDESTADDRREQ: return EDESTADDRREQ;
+    case WSAEMSGSIZE: return EMSGSIZE;
+    case WSAEPROTOTYPE: return EPROTOTYPE;
+    case WSAENOPROTOOPT: return ENOPROTOOPT;
+    case WSAEPROTONOSUPPORT: return EPROTONOSUPPORT;
+    case WSAEOPNOTSUPP: return EOPNOTSUPP;
+    case WSAEAFNOSUPPORT: return EAFNOSUPPORT;
+    case WSAEADDRINUSE: return EADDRINUSE;
+    case WSAEADDRNOTAVAIL: return EADDRNOTAVAIL;
+    case WSAENETDOWN: return ENETDOWN;
+    case WSAENETUNREACH: return ENETUNREACH;
+    case WSAENETRESET: return ENETRESET;
+    case WSAECONNABORTED: return ECONNABORTED;
+    case WSAECONNRESET: return ECONNRESET;
+    case WSAENOBUFS: return ENOBUFS;
+    case WSAEISCONN: return EISCONN;
+    case WSAENOTCONN: return ENOTCONN;
+    case WSAESHUTDOWN: return EPIPE;
+    case WSAETIMEDOUT: return ETIMEDOUT;
+    case WSAECONNREFUSED: return ECONNREFUSED;
+    case WSAEHOSTUNREACH: return EHOSTUNREACH;
+    case WSAEACCES: return EACCES;
+    case WSAEINVAL: return EINVAL;
+    case WSAEFAULT: return EFAULT;
+    case WSAEMFILE: return EMFILE;
+    case WSAEINTR: return EINTR;
+    case WSAEBADF: return EBADF;
+    case WSAENAMETOOLONG: return ENAMETOOLONG;
+    default: return EIO;
+    }
+}
+
+/* Windows' C library has no text for the network's errors: these are the POSIX ones. */
+static const char *net_strerror(int err) {
+    switch (err) {
+    case EWOULDBLOCK: return "Resource temporarily unavailable";
+    case EINPROGRESS: return "Operation in progress";
+    case ECONNREFUSED: return "Connection refused";
+    case ECONNRESET: return "Connection reset by peer";
+    case ECONNABORTED: return "Software caused connection abort";
+    case ETIMEDOUT: return "Connection timed out";
+    case EADDRINUSE: return "Address already in use";
+    case EADDRNOTAVAIL: return "Cannot assign requested address";
+    case ENETUNREACH: return "Network is unreachable";
+    case ENETDOWN: return "Network is down";
+    case EHOSTUNREACH: return "No route to host";
+    case ENOTCONN: return "Transport endpoint is not connected";
+    case EISCONN: return "Transport endpoint is already connected";
+    case ENOTSOCK: return "Socket operation on non-socket";
+    case EAFNOSUPPORT: return "Address family not supported by protocol";
+    case EPROTONOSUPPORT: return "Protocol not supported";
+    case EOPNOTSUPP: return "Operation not supported";
+    case EMSGSIZE: return "Message too long";
+    case ENOBUFS: return "No buffer space available";
+    case EALREADY: return "Operation already in progress";
+    case EDESTADDRREQ: return "Destination address required";
+    case ENOPROTOOPT: return "Protocol not available";
+    case ENETRESET: return "Network dropped connection on reset";
+    default: return strerror(err);
+    }
+}
+#define strerror net_strerror
+
+static int wsa_result(int r) {
+    if (r == SOCKET_ERROR) {
+        errno = wsa_errno(WSAGetLastError());
+        return -1;
+    }
+    return r;
+}
+
+static int w_connect(int fd, const struct sockaddr *a, socklen_t n) { return wsa_result(connect((SOCKET)fd, a, n)); }
+static int w_bind(int fd, const struct sockaddr *a, socklen_t n) { return wsa_result(bind((SOCKET)fd, a, n)); }
+static int w_listen(int fd, int backlog) { return wsa_result(listen((SOCKET)fd, backlog)); }
+static int w_shutdown(int fd, int how) { return wsa_result(shutdown((SOCKET)fd, how)); }
+static int w_getsockname(int fd, struct sockaddr *a, socklen_t *n) { return wsa_result(getsockname((SOCKET)fd, a, n)); }
+static int w_getpeername(int fd, struct sockaddr *a, socklen_t *n) { return wsa_result(getpeername((SOCKET)fd, a, n)); }
+static int w_setsockopt(int fd, int level, int name, const void *value, socklen_t n) {
+    return wsa_result(setsockopt((SOCKET)fd, level, name, (const char *)value, n));
+}
+static int w_getsockopt(int fd, int level, int name, void *value, socklen_t *n) {
+    int r = wsa_result(getsockopt((SOCKET)fd, level, name, (char *)value, n));
+    /* (a connect's outcome is Winsock's code) */
+    if (r == 0 && level == SOL_SOCKET && name == SO_ERROR && *n == sizeof(int))
+        *(int *)value = wsa_errno(*(int *)value);
+    return r;
+}
+static ssize_t w_recv(int fd, void *buffer, size_t n, int flags) {
+    return wsa_result(recv((SOCKET)fd, (char *)buffer, (int)(n > 0x40000000u ? 0x40000000u : n), flags));
+}
+static ssize_t w_send(int fd, const void *data, size_t n, int flags) {
+    return wsa_result(send((SOCKET)fd, (const char *)data, (int)(n > 0x40000000u ? 0x40000000u : n), flags));
+}
+static ssize_t w_sendto(int fd, const void *data, size_t n, int flags, const struct sockaddr *a, socklen_t len) {
+    return wsa_result(sendto((SOCKET)fd, (const char *)data, (int)(n > 0x40000000u ? 0x40000000u : n), flags, a, len));
+}
+static ssize_t w_recvfrom(int fd, void *buffer, size_t n, int flags, struct sockaddr *a, socklen_t *len) {
+    return wsa_result(recvfrom((SOCKET)fd, (char *)buffer, (int)(n > 0x40000000u ? 0x40000000u : n), flags, a, len));
+}
+static int w_close(int fd) { return closesocket((SOCKET)fd); }
+#define connect w_connect
+#define bind w_bind
+#define listen w_listen
+#define shutdown w_shutdown
+#define getsockname w_getsockname
+#define getpeername w_getpeername
+#define setsockopt w_setsockopt
+#define getsockopt w_getsockopt
+#define recv w_recv
+#define send w_send
+#define sendto w_sendto
+#define recvfrom w_recvfrom
+#define close w_close
+
+/* A socket for the module: non-blocking, not inherited by the programs luna starts. -1 with errno set. */
+static int win_prepare(SOCKET s) {
+    if (s == INVALID_SOCKET) {
+        errno = wsa_errno(WSAGetLastError());
+        return -1;
+    }
+    u_long on = 1;
+    if (ioctlsocket(s, FIONBIO, &on) != 0) {
+        errno = wsa_errno(WSAGetLastError());
+        closesocket(s);
+        return -1;
+    }
+    SetHandleInformation((HANDLE)s, HANDLE_FLAG_INHERIT, 0);
+    return (int)s;
+}
+
+static int luna_os_socket(int family, int kind) {
+    SOCKET s = socket(family, kind, 0);
+    int fd = win_prepare(s);
+    if (fd >= 0 && kind == SOCK_DGRAM && family != AF_UNIX) {
+        /* (an ICMP "port unreachable" must not turn the next recvfrom of an unconnected socket into an error) */
+        BOOL off = FALSE;
+        DWORD returned = 0;
+        WSAIoctl(s, SIO_UDP_CONNRESET, &off, sizeof off, NULL, 0, &returned, NULL, NULL);
+    }
+    return fd;
+}
+
+static int luna_os_accept(int fd, struct sockaddr *address, socklen_t *length) {
+    return win_prepare(accept((SOCKET)fd, address, length));
+}
+
+/* WSAStartup is counted: every state that opens the module asks, and the process keeps Winsock for its life. */
+static int net_startup(void) {
+    WSADATA data;
+    return WSAStartup(MAKEWORD(2, 2), &data) == 0;
+}
 #endif
 
 /* The native core of @std.net (internals/specs/std-net.md): sockets, waits,
@@ -145,6 +278,63 @@ static int c_pton(lua_State *L) {
 
 /* --- Waiting without @std.async ----------------------------------------------------- */
 
+#ifdef _WIN32
+/* wait({fd, "r" | "w", ...}, timeout) -> fd, mode | nil, "timeout". Sockets are asked with WSAPoll, the handles that
+ * are not (a lookup's event) with a zero wait, on a 1 ms tick: Windows has no one call for both. */
+static int c_wait(lua_State *L) {
+    luaL_checktype(L, 1, LUA_TTABLE);
+    int n = (int)lua_objlen(L, 1) / 2;
+    if (n < 1 || n > 64)
+        return luaL_argerror(L, 1, "1 to 64 descriptors expected");
+    int fds[64], writes[64];
+    for (int i = 0; i < n; ++i) {
+        lua_rawgeti(L, 1, 2 * i + 1);
+        lua_rawgeti(L, 1, 2 * i + 2);
+        fds[i] = (int)luaL_checkinteger(L, -2);
+        writes[i] = strcmp(luaL_checkstring(L, -1), "w") == 0;
+        lua_pop(L, 2);
+    }
+    double timeout = luaL_optnumber(L, 2, -1);
+    LARGE_INTEGER frequency, start;
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&start);
+    for (;;) {
+        for (int i = 0; i < n; ++i) {
+            int kind = 0;
+            socklen_t len = sizeof kind;
+            int ready = 0;
+            if (getsockopt(fds[i], SOL_SOCKET, SO_TYPE, &kind, &len) == 0) {
+                WSAPOLLFD item = {(SOCKET)fds[i], (SHORT)(writes[i] ? POLLWRNORM : POLLRDNORM), 0};
+                ready = WSAPoll(&item, 1, 0) > 0 && item.revents != 0;
+            } else if (writes[i]) {
+                ready = 1;
+            } else {
+                HANDLE handle = (HANDLE)(intptr_t)fds[i];
+                if (GetFileType(handle) == FILE_TYPE_PIPE) {
+                    DWORD available = 0;
+                    ready = !PeekNamedPipe(handle, NULL, 0, NULL, &available, NULL) || available > 0;
+                } else {
+                    ready = WaitForSingleObject(handle, 0) == WAIT_OBJECT_0;
+                }
+            }
+            if (ready) {
+                lua_pushinteger(L, fds[i]);
+                lua_pushstring(L, writes[i] ? "w" : "r");
+                return 2;
+            }
+        }
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        double spent = (double)(now.QuadPart - start.QuadPart) / (double)frequency.QuadPart;
+        if (timeout >= 0 && spent >= timeout) {
+            lua_pushnil(L);
+            lua_pushliteral(L, "timeout");
+            return 2;
+        }
+        Sleep(1);
+    }
+}
+#else
 /* poll() that a @std.signal signal always interrupts in the main thread:
  * one that came after the last Lua instruction but before the wait only
  * marked itself (registry["luna.signal_pending"]) and armed a hook that
@@ -257,6 +447,8 @@ static int c_wait(lua_State *L) {
     }
 }
 
+#endif
+
 /* --- DNS --------------------------------------------------------------------------- */
 
 /* A lookup runs getaddrinfo or getnameinfo on one of at most MAX_WORKERS
@@ -308,7 +500,9 @@ static void run_lookup(Lookup *lookup) {
         memset(&hints, 0, sizeof hints);
         hints.ai_family = lookup->family;
         hints.ai_socktype = SOCK_STREAM; /* one entry per address */
-        hints.ai_flags = AI_ADDRCONFIG;
+#ifndef _WIN32
+        hints.ai_flags = AI_ADDRCONFIG; /* (Windows' answers without it for a machine with only loopback too) */
+#endif
         lookup->status = getaddrinfo(lookup->host, NULL, &hints, &lookup->results);
     }
     lookup->saved_errno = errno;
@@ -369,12 +563,16 @@ static int submit(Lookup *lookup) {
         pthread_attr_init(&attr);
         pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
         pthread_attr_setstacksize(&attr, 256 * 1024);
+#ifndef _WIN32
         sigset_t all, old;
         sigfillset(&all);
         pthread_sigmask(SIG_SETMASK, &all, &old);
+#endif
         pthread_t id;
         err = pthread_create(&id, &attr, worker_main, NULL);
+#ifndef _WIN32
         pthread_sigmask(SIG_SETMASK, &old, NULL);
+#endif
         pthread_attr_destroy(&attr);
         if (err == 0)
             ++workers;
@@ -718,8 +916,16 @@ static int c_from_fd(lua_State *L) {
         return luna_std_fail(L, "net", "invalid", "descriptor %d is not an IP or Unix socket", (int)fd);
     if (!adopt((int)fd))
         return luna_std_fail(L, "net", "invalid", "descriptor %d was already taken over", (int)fd);
+#ifdef _WIN32
+    {
+        u_long on = 1;
+        ioctlsocket((SOCKET)fd, FIONBIO, &on);
+        SetHandleInformation((HANDLE)(intptr_t)fd, HANDLE_FLAG_INHERIT, 0);
+    }
+#else
     fcntl((int)fd, F_SETFD, fcntl((int)fd, F_GETFD) | FD_CLOEXEC);
     fcntl((int)fd, F_SETFL, fcntl((int)fd, F_GETFL) | O_NONBLOCK);
+#endif
     Socket *sock = push_socket(L, (int)fd, family);
     sock->adopted = 1;
     lua_pushstring(L, family == AF_INET ? "ipv4" : family == AF_INET6 ? "ipv6" : "unix");
@@ -777,7 +983,7 @@ static int push_sockaddr(lua_State *L, const struct sockaddr_storage *address, s
         lua_pushinteger(L, ntohs(in6->sin6_port));
     } else if (address->ss_family == AF_UNIX) {
         const struct sockaddr_un *un = (const struct sockaddr_un *)address;
-        size_t size = len > offsetof(struct sockaddr_un, sun_path) ? len - offsetof(struct sockaddr_un, sun_path) : 0;
+        size_t size = (size_t)len > offsetof(struct sockaddr_un, sun_path) ? (size_t)len - offsetof(struct sockaddr_un, sun_path) : 0;
         if (size > 0 && un->sun_path[0] == '\0') {
             lua_pushliteral(L, "@");
             lua_pushlstring(L, un->sun_path + 1, size - 1);
@@ -803,7 +1009,7 @@ static int sock_connect(lua_State *L) {
     while (connect(sock->fd, (struct sockaddr *)&address, len) != 0) {
         if (errno == EINTR)
             continue;
-        if (errno == EINPROGRESS || (errno == EAGAIN && sock->family != AF_UNIX)) {
+        if (errno == EINPROGRESS || errno == EWOULDBLOCK || (errno == EAGAIN && sock->family != AF_UNIX)) {
             lua_pushboolean(L, 0);
             return 1;
         }
@@ -852,6 +1058,11 @@ static int sock_bind(lua_State *L) {
     /* sock:bind(path, nil, mask): a Unix socket file is created with the
      * umask `mask` (process-wide for the call): it never exists with
      * looser permissions than asked. */
+#ifdef _WIN32
+    /* (no umask: a socket file there takes its folder's rights) */
+    int r = bind(sock->fd, (struct sockaddr *)&address, len);
+    int err = errno;
+#else
     int masked = sock->family == AF_UNIX && lua_isnumber(L, 4);
     mode_t old = 0;
     if (masked)
@@ -860,6 +1071,7 @@ static int sock_bind(lua_State *L) {
     int err = errno;
     if (masked)
         umask(old);
+#endif
     if (r != 0)
         return fail(L, err);
     lua_pushboolean(L, 1);
@@ -1021,9 +1233,13 @@ static int sock_recvfrom(lua_State *L) {
     socklen_t len = sizeof address;
     memset(&address, 0, sizeof address);
     ssize_t r;
-    while ((r = recvfrom(sock->fd, buffer, (size_t)max, MSG_TRUNC, (struct sockaddr *)&address, &len)) < 0 &&
+    while ((r = recvfrom(sock->fd, buffer, (size_t)max, NET_MSG_TRUNC, (struct sockaddr *)&address, &len)) < 0 &&
            errno == EINTR) {
     }
+#ifdef _WIN32
+    if (r < 0 && errno == EMSGSIZE) /* (no MSG_TRUNC: the datagram was cut to the buffer, and says so this way) */
+        r = (ssize_t)max + 1;
+#endif
     if (r < 0) {
         if (errno == EAGAIN || errno == EWOULDBLOCK) {
             lua_pushboolean(L, 0);
@@ -1116,10 +1332,20 @@ static int sock_set(lua_State *L) {
         break;
     }
     case 3:
+#ifdef _WIN32
+        /* (Windows' SO_REUSEADDR lets another program take the port; a listener there never waits for TIME_WAIT) */
+        r = 0;
+#else
         r = setsockopt(sock->fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+#endif
         break;
     case 4:
+#ifdef _WIN32
+        errno = EOPNOTSUPP;
+        r = -1;
+#else
         r = setsockopt(sock->fd, SOL_SOCKET, SO_REUSEPORT, &on, sizeof on);
+#endif
         break;
     case 5:
         r = setsockopt(sock->fd, IPPROTO_IPV6, IPV6_V6ONLY, &on, sizeof on);
@@ -1149,7 +1375,7 @@ static int sock_set(lua_State *L) {
             return fail(L, errno ? errno : ENODEV);
         struct ip_mreqn request;
         memset(&request, 0, sizeof request);
-        request.imr_ifindex = (int)index;
+        SET_IFINDEX(request, index);
         if (sock->family == AF_INET6) {
             int value = (int)index;
             r = setsockopt(sock->fd, IPPROTO_IPV6, IPV6_MULTICAST_IF, &value, sizeof value);
@@ -1188,7 +1414,7 @@ static int sock_membership(lua_State *L) {
         struct ip_mreqn request;
         memset(&request, 0, sizeof request);
         memcpy(&request.imr_multiaddr, group, 4);
-        request.imr_ifindex = (int)index;
+        SET_IFINDEX(request, index);
         r = setsockopt(sock->fd, IPPROTO_IP, join ? IP_ADD_MEMBERSHIP : IP_DROP_MEMBERSHIP, &request, sizeof request);
     } else {
         struct ipv6_mreq request;
@@ -1240,8 +1466,50 @@ static void register_socket_type(lua_State *L) {
     lua_pop(L, 1);
 }
 
-/* The identity of what is at a path (lstat: device and inode) as text;
- * 0 when nothing is there. */
+/* The identity of what is at a path (lstat: device and inode; on Windows the volume and the file's index, the
+ * socket file being a reparse point of AF_UNIX) as text; 0 when nothing is there. */
+#ifdef _WIN32
+static wchar_t *wide_path(const char *path) {
+    int needed = MultiByteToWideChar(CP_UTF8, 0, path, -1, NULL, 0);
+    if (needed <= 0)
+        return NULL;
+    wchar_t *wide = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)needed);
+    if (wide)
+        MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, needed);
+    return wide;
+}
+
+static int identity_of(const char *path, char *out, size_t size, int *is_socket) {
+    wchar_t *wide = wide_path(path);
+    if (!wide)
+        return 0;
+    HANDLE h = CreateFileW(wide, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (h == INVALID_HANDLE_VALUE) {
+        free(wide);
+        return 0;
+    }
+    BY_HANDLE_FILE_INFORMATION info;
+    int ok = GetFileInformationByHandle(h, &info);
+    CloseHandle(h);
+    if (!ok) {
+        free(wide);
+        return 0;
+    }
+    /* (the reparse tag is in the find data: IO_REPARSE_TAG_AF_UNIX) */
+    WIN32_FIND_DATAW found;
+    HANDLE f = FindFirstFileW(wide, &found);
+    *is_socket = 0;
+    if (f != INVALID_HANDLE_VALUE) {
+        *is_socket = (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && found.dwReserved0 == 0x80000023u;
+        FindClose(f);
+    }
+    free(wide);
+    snprintf(out, size, "%lu:%lu%08lu", (unsigned long)info.dwVolumeSerialNumber, (unsigned long)info.nFileIndexHigh,
+             (unsigned long)info.nFileIndexLow);
+    return 1;
+}
+#else
 static int identity_of(const char *path, char *out, size_t size, int *is_socket) {
     struct stat info;
     if (lstat(path, &info) != 0)
@@ -1250,6 +1518,7 @@ static int identity_of(const char *path, char *out, size_t size, int *is_socket)
     *is_socket = S_ISSOCK(info.st_mode);
     return 1;
 }
+#endif
 
 /* file_type(path) -> "socket" | "other", identity | nil (nothing there) */
 static int c_file_type(lua_State *L) {
@@ -1273,7 +1542,13 @@ static int c_unlink_socket(lua_State *L) {
     char id[64];
     int is_socket;
     int same = identity_of(path, id, sizeof id, &is_socket) && is_socket && strcmp(id, expected) == 0;
+#ifdef _WIN32
+    wchar_t *wide = same ? wide_path(path) : NULL;
+    lua_pushboolean(L, wide && DeleteFileW(wide));
+    free(wide);
+#else
     lua_pushboolean(L, same && unlink(path) == 0);
+#endif
     return 1;
 }
 
@@ -1288,21 +1563,39 @@ static int c_chmod_socket(lua_State *L) {
     int is_socket;
     if (!identity_of(path, id, sizeof id, &is_socket) || !is_socket || strcmp(id, expected) != 0)
         return fail(L, EEXIST);
+#ifndef _WIN32 /* (a socket file on Windows has the rights of its folder) */
     if (chmod(path, (mode_t)mode) != 0)
         return fail(L, errno);
+#endif
     lua_pushboolean(L, 1);
     return 1;
 }
 
 /* getcwd() -> the current directory | nil, reason, code */
 static int c_getcwd(lua_State *L) {
+#ifdef _WIN32
+    wchar_t wide[32768];
+    DWORD n = GetCurrentDirectoryW((DWORD)(sizeof wide / sizeof wide[0]), wide);
+    char path[4096];
+    int bytes = n ? WideCharToMultiByte(CP_UTF8, 0, wide, (int)n, path, (int)sizeof path - 1, NULL, NULL) : 0;
+    if (bytes <= 0)
+        return fail(L, ENAMETOOLONG);
+    path[bytes] = '\0';
+    for (char *at = path; *at; ++at)
+        if (*at == '\\')
+            *at = '/';
+    lua_pushstring(L, path);
+    return 1;
+#else
     char path[4096];
     if (!getcwd(path, sizeof path))
         return fail(L, errno);
     lua_pushstring(L, path);
     return 1;
+#endif
 }
 
+#ifndef _WIN32
 /* The number of leading one bits of a netmask. */
 static int prefix_of(const unsigned char *mask, size_t size) {
     int bits = 0;
@@ -1314,7 +1607,62 @@ static int prefix_of(const unsigned char *mask, size_t size) {
     }
     return bits;
 }
+#endif
 
+#ifdef _WIN32
+/* interfaces() on Windows: GetAdaptersAddresses; the name is the one if_nametoindex takes back. */
+static int c_interfaces(lua_State *L) {
+    ULONG size = 32768;
+    IP_ADAPTER_ADDRESSES *list = NULL;
+    ULONG status = ERROR_BUFFER_OVERFLOW;
+    for (int tries = 0; tries < 4 && status == ERROR_BUFFER_OVERFLOW; ++tries) {
+        free(list);
+        list = (IP_ADAPTER_ADDRESSES *)malloc(size);
+        if (!list)
+            return luaL_error(L, "net.interfaces: out of memory");
+        status = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
+                                      NULL, list, &size);
+    }
+    if (status != NO_ERROR) {
+        free(list);
+        return fail(L, EIO);
+    }
+    lua_newtable(L);
+    int count = 0;
+    for (IP_ADAPTER_ADDRESSES *a = list; a; a = a->Next) {
+        char name[IF_NAMESIZE + 1];
+        if (!if_indextoname(a->IfIndex ? a->IfIndex : a->Ipv6IfIndex, name))
+            snprintf(name, sizeof name, "%lu", (unsigned long)a->IfIndex);
+        lua_createtable(L, 0, 4);
+        lua_pushstring(L, name);
+        lua_setfield(L, -2, "name");
+        lua_pushboolean(L, a->OperStatus == IfOperStatusUp);
+        lua_setfield(L, -2, "up");
+        lua_pushboolean(L, a->IfType == IF_TYPE_SOFTWARE_LOOPBACK);
+        lua_setfield(L, -2, "loopback");
+        lua_newtable(L);
+        int n = 0;
+        for (IP_ADAPTER_UNICAST_ADDRESS *u = a->FirstUnicastAddress; u; u = u->Next) {
+            const struct sockaddr *sa = u->Address.lpSockaddr;
+            if (!sa || (sa->sa_family != AF_INET && sa->sa_family != AF_INET6))
+                continue;
+            lua_createtable(L, 2, 0);
+            if (sa->sa_family == AF_INET)
+                lua_pushlstring(L, (const char *)&((const struct sockaddr_in *)sa)->sin_addr, 4);
+            else
+                lua_pushlstring(L, (const char *)&((const struct sockaddr_in6 *)sa)->sin6_addr, 16);
+            lua_rawseti(L, -2, 1);
+            lua_pushinteger(L, u->OnLinkPrefixLength);
+            lua_rawseti(L, -2, 2);
+            lua_rawseti(L, -2, ++n);
+        }
+        lua_setfield(L, -2, "addresses");
+        lua_rawseti(L, -2, ++count);
+    }
+    free(list);
+    return 1;
+}
+#else
 /* interfaces() -> {{name, up, loopback, addresses = {{bytes, prefix}, ...}}, ...}
  * | nil, reason, code (getifaddrs; one entry per interface, in its order). */
 #define IFADDRS_TYPE "std.net.ifaddrs"
@@ -1394,15 +1742,28 @@ static int c_interfaces(lua_State *L) {
     return 1;
 }
 
+#endif
+
 /* now() -> seconds of the monotonic clock */
 static int c_now(lua_State *L) {
+#ifdef _WIN32
+    LARGE_INTEGER frequency, now;
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&now);
+    lua_pushnumber(L, (lua_Number)now.QuadPart / (lua_Number)frequency.QuadPart);
+#else
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     lua_pushnumber(L, (lua_Number)ts.tv_sec + (lua_Number)ts.tv_nsec / 1e9);
+#endif
     return 1;
 }
 
 int luaopen_std_net_native(lua_State *L) {
+#ifdef _WIN32
+    if (!net_startup())
+        return luaL_error(L, "@std.net: Winsock did not start");
+#endif
     static const luaL_Reg lookup_methods[] = {
         {"fd", lookup_fd},
         {"result", lookup_result},
@@ -1416,10 +1777,12 @@ int luaopen_std_net_native(lua_State *L) {
     lua_setfield(L, -2, "__index");
     lua_pop(L, 1);
     register_socket_type(L);
+#ifndef _WIN32
     luaL_newmetatable(L, IFADDRS_TYPE);
     lua_pushcfunction(L, ifaddrs_gc);
     lua_setfield(L, -2, "__gc");
     lua_pop(L, 1);
+#endif
 
     static const luaL_Reg functions[] = {
         {"pton", c_pton},
@@ -1442,4 +1805,3 @@ int luaopen_std_net_native(lua_State *L) {
     luaL_register(L, NULL, functions);
     return 1;
 }
-#endif /* _WIN32 */

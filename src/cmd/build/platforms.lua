@@ -8,9 +8,7 @@ local platforms = {}
 ---@type table<string, table<string, string>>
 platforms.UNSUPPORTED = {
   macos = {},
-  windows = {
-    net = "sockets are the host port's next step: Winsock is not wired into @std.net yet (phase 5b)",
-  },
+  windows = {},
 }
 
 ---Why a native module cannot be used by programs for `system` (nil when it can).

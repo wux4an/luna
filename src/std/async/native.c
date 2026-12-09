@@ -15,6 +15,11 @@
  *               ||--|| *
  */
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <winsock2.h> /* (before windows.h: the poller asks sockets with WSAPoll) */
+#endif
+
 #include "std/errors.h"
 #include "std/os.h"
 #include "std/std.h"
@@ -49,8 +54,8 @@
 /* Windows' poller (internals/specs/release-pipeline.md, phase 5b, stage 2). What it watches are handles, which the
  * module calls descriptors: the process handles, events (wakers, threads) and the console's input are waitable, so
  * one WaitForMultipleObjects covers them; a pipe is not (its handle is signaled by nothing), so each pipe is looked
- * at with PeekNamedPipe on a short tick while any is watched; a file is always ready. Sockets are not here: @std.net
- * is not ported (its descriptors would be WSAPoll's). */
+ * at with PeekNamedPipe on a short tick while any is watched; a file is always ready; a socket (a handle that answers
+ * getsockopt) is asked with WSAPoll on the same tick. */
 typedef struct {
     int fd;
     HANDLE handle;
@@ -69,7 +74,7 @@ static HANDLE handle_of_fd(int fd) {
         return GetStdHandle(STD_ERROR_HANDLE);
     return (HANDLE)(intptr_t)fd;
 }
-enum { KIND_WAIT, KIND_PIPE, KIND_READY };
+enum { KIND_WAIT, KIND_PIPE, KIND_READY, KIND_SOCKET };
 #define MAX_WAIT 63
 #define PIPE_TICK_MS 2
 #endif
@@ -187,7 +192,10 @@ static int poller_set(lua_State *L) {
         p->items[at].handle = handle;
         DWORD type = GetFileType(handle);
         unsigned char kind = KIND_WAIT;
-        if (type == FILE_TYPE_PIPE)
+        int socket_type = 0, socket_len = sizeof socket_type;
+        if (fd > 2 && getsockopt((SOCKET)(intptr_t)handle, SOL_SOCKET, SO_TYPE, (char *)&socket_type, &socket_len) == 0)
+            kind = KIND_SOCKET;
+        else if (type == FILE_TYPE_PIPE)
             kind = KIND_PIPE;
         else if (type == FILE_TYPE_DISK)
             kind = KIND_READY;
@@ -284,9 +292,22 @@ static int poller_wait(lua_State *L) {
             Watch *w = &p->items[i];
             HANDLE h = w->handle;
             int bits = (w->want & 2) ? 2 : 0;
+            if (w->kind == KIND_SOCKET && (w->want & 2)) {
+                /* (a connect in progress is writable once it ends, well or not; a bound or accepted one at once) */
+                WSAPOLLFD item = {(SOCKET)(intptr_t)h, POLLWRNORM, 0};
+                ++npipes;
+                bits = WSAPoll(&item, 1, 0) > 0 && item.revents != 0 ? 2 : 0;
+                if (bits && (item.revents & (POLLERR | POLLHUP | POLLNVAL)))
+                    bits = 3;
+            }
             if (w->want & 1) {
                 if (w->kind == KIND_READY) {
                     bits |= 1;
+                } else if (w->kind == KIND_SOCKET) {
+                    WSAPOLLFD item = {(SOCKET)(intptr_t)h, POLLRDNORM, 0};
+                    ++npipes; /* (looked at on the tick, as a pipe is) */
+                    if (WSAPoll(&item, 1, 0) > 0 && item.revents != 0)
+                        bits |= (item.revents & (POLLERR | POLLHUP | POLLNVAL)) ? 3 : 1;
                 } else if (w->kind == KIND_PIPE) {
                     DWORD available = 0;
                     ++npipes;
