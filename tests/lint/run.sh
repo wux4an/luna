@@ -9,9 +9,9 @@ luna="${LUNA:-$root/luna}"
 cache="$(mktemp -d)"
 trap 'rm -rf "$cache"' EXIT
 cd "$root"
-# (LuaLS is several times slower on Windows: a file of tests gets three times the time there)
+# (LuaLS is several times slower on Windows and on the Intel macOS runner: a file of tests gets three times the time there)
 timeout=180
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) timeout=$((180 * 3)) ;; esac
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*|Darwin) timeout=$((180 * 3)) ;; esac
 . "$root/tests/lib/env.sh"
 targets="$(tests_in tests/lint)"
 [ -n "$targets" ] || { echo "no lint test asked for"; exit 0; }

@@ -11,6 +11,16 @@ local client = require("@std.http.client")
 local process = require("@std.process")
 local test = require("@std.test")
 
+-- @std.net is not ported to Windows yet (internals/specs/release-pipeline.md, phase 5b): what serves or fetches over a socket
+-- is skipped there, with the reason in its name.
+local function needs_net(name, fn)
+  if env.os == "windows" then
+    test.skip(name .. " (skipped on Windows: @std.net is not ported)", fn)
+  else
+    test(name, fn)
+  end
+end
+
 local LUNA = os.getenv("LUNA") or assert(env.executable())
 
 -- A prefix (`<dir>/bin/luna` beside `<dir>/lib/luna/`) with a copy of luna,
@@ -57,7 +67,7 @@ local SITE = {
   ["_luna/site.css"] = "body { color: #111 }",
 }
 
-test("--tour serves index.html, the pages and their types; 404 for the rest; ends on TERM", function()
+needs_net("--tour serves index.html, the pages and their types; 404 for the rest; ends on TERM", function()
   with_prefix(SITE, function(prefix)
     local child = tour(prefix)
     local ok, err = pcall(function()
@@ -92,7 +102,7 @@ test("--tour serves index.html, the pages and their types; 404 for the rest; end
   end)
 end)
 
-test("--tour takes the next port when 4242 is busy", function()
+needs_net("--tour takes the next port when 4242 is busy", function()
   with_prefix(SITE, function(prefix)
     local net = require("@std.net")
     local busy = net.tcp.listen("127.0.0.1", 4242)
@@ -115,7 +125,8 @@ test("--tour without lib/luna/docs: E0719, says to run xmake, and serves nothing
     test.eq(r.code, 1)
     test.ok(r.stderr:find("E0719", 1, true), r.stderr)
     test.ok(r.stderr:find("xmake", 1, true), r.stderr)
-    test.ok(r.stderr:find(prefix .. "/lib/luna/docs", 1, true), "it names the directory: " .. r.stderr)
+    test.ok(r.stderr:find(assert(fs.realpath(prefix)) .. "/lib/luna/docs", 1, true),
+      "it names the directory: " .. r.stderr)
   end)
 end)
 
@@ -133,7 +144,7 @@ local STORED = {
   ["sub/index.html.br"] = brotli.compress("<p>sub</p>"),
 }
 
-test("--tour serves a site stored as .br/.gz: as it is when the client takes it, else decompressed", function()
+needs_net("--tour serves a site stored as .br/.gz: as it is when the client takes it, else decompressed", function()
   with_prefix(STORED, function(prefix)
     local child = tour(prefix)
     local ok, err = pcall(function()

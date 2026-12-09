@@ -15,7 +15,11 @@ local windows_text = env.os == "windows"
 function engine.system_vars()
   local vars = {}
   if windows_text then
-    for _, name in ipairs({ "COMSPEC", "PATH", "windir" }) do vars[name] = os.getenv(name) end
+    local root = (os.getenv("SYSTEMROOT") or "C:\\Windows"):gsub("/", "\\")
+    -- (the suites start the tests with an empty environment: what a program of the system always has is made from SYSTEMROOT)
+    vars.windir = os.getenv("windir") or root
+    vars.COMSPEC = os.getenv("COMSPEC") or (root .. "\\System32\\cmd.exe")
+    vars.PATH = os.getenv("PATH") or (root .. "\\System32;" .. root)
   end
   return vars
 end

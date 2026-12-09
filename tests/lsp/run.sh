@@ -8,9 +8,9 @@ set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 luna="${LUNA:-$root/luna}"
 cd "$root"
-# (LuaLS is several times slower on Windows: a file of tests gets three times the time there)
+# (LuaLS is several times slower on Windows and on the Intel macOS runner: a file of tests gets three times the time there)
 timeout=300
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) timeout=$((300 * 3)) ;; esac
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*|Darwin) timeout=$((300 * 3)) ;; esac
 . "$root/tests/lib/env.sh"
 targets="$(tests_in tests/lsp)"
 [ -n "$targets" ] || { echo "no lsp test asked for"; exit 0; }
