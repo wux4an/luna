@@ -470,3 +470,21 @@ runners (`quick-macos`, `quick-windows` in `ci.yml`), not by a by-hand step. Wha
    OVERLAPPED on every read and write; an idle host went from 200 wakeups a second to about 25); and `fifo:gone()` tells the host
    that a client that was connected has broken its end: the SDK is plain Lua and cannot learn its pid on Windows, so it records
    pid `0`, and the host treats such a client as alive only while its request pipe is not broken (`host.client_gone`).
+8. **`fs.realpath` on Windows** gives the file system's own spelling (`GetFinalPathNameByHandle`: long names, `/`), so `RUNNER~1` and
+   `runneradmin` are one directory everywhere luna compares paths; `paths.from_cwd` does the same for the path it is given.
+9. **`luna init`** walked up to `/` and failed at `C:` on Windows (a project outside a git tree); `luna bridge bundle` builds for the
+   system luna runs on (it made Linux binaries on macOS); the bridge's pid file and hello line carry a start time that is text on
+   macOS (`ps -o lstart=`'s), where host and SDK looked for digits: no host was ever alive there.
+10. **Not done, stated**: `@std.net` over Winsock (so tls, http, sql, `luna doc --serve`, `luna --tour` and `luna add`/`tidy` stay
+    `E0413` on Windows: the tests that serve or fetch are skipped there by name, `needs_net`), and three of the bridge's end to end
+    tests on Windows (`--dev` reload, a client that dies without `bye` being dropped through `fifo:gone()`, malformed frames): that
+    suite does not gate there. It gates on both macOS runners.
+
+### Results of the third stage of 5b
+
+- Gating on `quick-macos` (both runners) and `quick-windows`: the `lint`, `fmt`, `lsp` and `doc` suites, and `run`, `test`, `tools`
+  (what a system cannot do is skipped by name with its reason). The bridge's end to end suite gates on macOS and runs, without gating,
+  on Windows. The Windows luna passes 4 of the 4 LuaLS suites in about 9 minutes.
+- `release.yml` (phase 6) needs: the `dist-windows` and `dist-macos` jobs of `ci.yml` (a release job starts cold, see stage 2), a
+  `verify` job per system that runs `lint fmt lsp doc run test tools` from the release's own archive unpacked into a checkout (luna
+  beside `src/` and `docs/`), and the Lua 5.1.5 download of `ci.yml` for the bridge's suite.

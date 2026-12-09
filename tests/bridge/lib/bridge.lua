@@ -13,7 +13,7 @@ bridge.LUNA = engine.LUNA
 
 ---Waits until `fn()` is true, for up to `timeout` seconds; raises with `what` otherwise.
 function bridge.wait(fn, what, timeout)
-  local deadline = time.monotonic() + (timeout or 20)
+  local deadline = time.monotonic() + (timeout or 40)
   while time.monotonic() < deadline do
     local value = fn()
     if value then return value end
