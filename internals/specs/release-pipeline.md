@@ -727,3 +727,8 @@ verifies every host; the release is published only when each verify job passes.
 - Two flakes of macOS seen in these runs, each passing on a rerun, to look at in the beta: the lsp test `a parse error is L1000; diagnostics follow
   the text as it changes` (no diagnostics for the last change, on `macos-latest`; also in CI) and the bridge's sqlite handle test on `macos-15-intel`.
   A failed verify job is re-run with `gh run rerun <id> --failed`.
+- The last dry run, **48531796983** (commit bc802f8, whose `ci` run 48525504224 is green), is green end to end after one `gh run rerun --failed`:
+  `verify macos-amd64` failed once on `tests/lint/review_test.lua` (`a project with its entry in src/: @std's types reach src/...`: the lint
+  suite took 7 minutes on that runner) and passed on the rerun. Its times: build 2 min, `dist` 5 and 5, `dist-host` macos 5 and 5, windows 8,
+  verify windows-amd64 18, macos-arm64 8, macos-amd64 25 (first try). The macOS Intel runner is the one to watch: three of the four runs of
+  `verify macos-amd64` and `verify macos-arm64` had one failing test that passed again.
