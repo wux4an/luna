@@ -16,10 +16,48 @@ local INTERNAL_ERROR = -32603
 -- Bytes read from a stream at a time.
 local CHUNK = 64 * 1024
 
+-- LUNA_LSP_TRACE=<file>: a line per message where luna lsp moves it, appended to that file (a bug report's evidence,
+-- and the tests' when a document gets no diagnostics): seconds since the start, where (`editor>` read from the
+-- editor, `>luals` written to LuaLS, `luals>` read from LuaLS, `>editor` written to the editor), the method or the
+-- response's id, the document's file name and version, the diagnostics' count; `read` lines count the bytes of each read.
+local trace_file = os.getenv("LUNA_LSP_TRACE")
+local trace_handle, trace_start
+
+local function trace(where, body)
+  if not trace_file then return end
+  local clock = require("@std.time").monotonic
+  if not trace_handle then
+    trace_handle = io.open(trace_file, "a")
+    trace_start = clock()
+    if not trace_handle then
+      trace_file = nil
+      return
+    end
+  end
+  local line = { ("%8.3f %s"):format(clock() - trace_start, where) }
+  local message = type(body) == "string" and body:sub(1, 1) == "{" and json.decode(body) or nil
+  if type(message) == "table" then
+    local params = type(message.params) == "table" and message.params or {}
+    local doc = type(params.textDocument) == "table" and params.textDocument or {}
+    line[#line + 1] = tostring(message.method or ("response " .. tostring(message.id)))
+    if message.method and message.id ~= nil then line[#line + 1] = "id " .. tostring(message.id) end
+    local uri = params.uri or doc.uri
+    if type(uri) == "string" then line[#line + 1] = uri:match("[^/]*$") end
+    local version = params.version or doc.version
+    if version ~= nil then line[#line + 1] = "v" .. tostring(version) end
+    if type(params.diagnostics) == "table" then line[#line + 1] = "#" .. #params.diagnostics end
+  elseif body ~= nil then
+    line[#line + 1] = tostring(body)
+  end
+  trace_handle:write(table.concat(line, " "), "\n")
+  trace_handle:flush()
+end
+
 -- Writes a message to the editor.
 local function to_editor(body)
   fs.stdout:write(rpc.frame(body))
   fs.stdout:flush()
+  trace(">editor", body)
 end
 
 -- A notification for the editor: a message to show (1 error, 2 warning).
@@ -46,6 +84,7 @@ local function serve()
       local ready, ready_err = async.readable(0)
       if debug_lsp then io.stderr:write("luna lsp: readable: ", tostring(ready), " ", tostring(ready_err), "\n") end
       local bytes, read_err = native.read(0, CHUNK)
+      trace("editor read", bytes and #bytes or ("nil " .. tostring(read_err)))
       if debug_lsp then io.stderr:write("luna lsp: read: ", bytes and #bytes or "nil", " ", tostring(read_err), "\n") end
       if not bytes or bytes == "" then return nil end
       local messages = reader:feed(bytes)
@@ -99,6 +138,7 @@ local function serve()
   -- An editor's message to LuaLS; false when LuaLS cannot take it or the
   -- editor said exit.
   local function pass_up(body, message)
+    trace("editor>", body)
     if type(message) ~= "table" then return child:write(rpc.frame(body)) ~= nil end
     if message.method == "shutdown" then shutdown = true end
     -- A message luna cannot read (a field missing, of another type) goes
@@ -110,7 +150,11 @@ local function serve()
     end
     if job then run_job(job, message.method and message.id) end
     local ok = true
-    if out then ok = child:write(rpc.frame(changed and rpc.encode(out) or body)) ~= nil end
+    if out then
+      local up_body = changed and rpc.encode(out) or body
+      ok = child:write(rpc.frame(up_body)) ~= nil
+      trace(ok and ">luals" or ">luals failed", up_body)
+    end
     if message.method == "exit" then
       exited = true
       return false
@@ -136,6 +180,7 @@ local function serve()
     local from = rpc.reader()
     while true do
       local bytes, read_err, read_code = child:read(CHUNK)
+      trace("luals read", bytes and #bytes or ("nil " .. tostring(read_code)))
       if not bytes then
         io.stderr:write("luna lsp: LuaLS's output: ", tostring(read_err), " ", tostring(read_code), "\n")
         return
@@ -143,6 +188,7 @@ local function serve()
       local messages = from:feed(bytes)
       if not messages then return end
       for _, body in ipairs(messages) do
+        trace("luals>", body)
         local message = json.decode(body)
         if type(message) ~= "table" then
           to_editor(body)

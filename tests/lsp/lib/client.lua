@@ -38,7 +38,11 @@ function client.start(dir, cache)
     cwd = dir,
     -- (LuaLS's log at debug level, or the level LUNA_LUALS_LOG names: a failure shows what LuaLS did, its file
     -- events and what it published)
-    env = { LUNA_CACHE_DIR = cache, LUNA_LUALS_LOG = os.getenv("LUNA_LUALS_LOG") or "debug" },
+    env = {
+      LUNA_CACHE_DIR = cache,
+      LUNA_LUALS_LOG = os.getenv("LUNA_LUALS_LOG") or "debug",
+      LUNA_LSP_TRACE = cache .. "/lsp-trace.log",
+    },
     clear_env = true,
     stdin = "pipe",
     stdout = "pipe",
@@ -191,6 +195,8 @@ function Client:why()
     local log = self:luals_log()
     local said = ("time is up; the messages, in seconds since the server started:\n%s"):format(
       table.concat(self.history, "\n"))
+    local traced = self.cache and fs.read(self.cache .. "/lsp-trace.log")
+    if traced then said = ("%s\nluna lsp's trace (LUNA_LSP_TRACE):\n%s"):format(said, traced:sub(-8000)) end
     return log ~= "" and ("%s\nthe end of LuaLS's logs:\n%s"):format(said, log) or said
   end
   local result = self.child:wait(5)
