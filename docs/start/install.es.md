@@ -5,7 +5,7 @@ order: 10
 
 # Instala luna
 
-Al terminar tendrás un ejecutable `luna`, y `luna --version` imprime su versión. La versión actual es **Lucero** (0.2.0), la primera beta. Luna se ejecuta en Linux (amd64, arm64 y riscv64), macOS (Apple silicon e Intel) y Windows (amd64, Windows 10 versión 1903 o posterior), y compila programas para más sistemas, como dice [Targets](#targets).
+Al terminar tendrás un ejecutable `luna`, y `luna --version` imprime su versión. La versión actual es **Lucero** (0.2.1), la primera beta. Luna se ejecuta en Linux (amd64, arm64 y riscv64), macOS (Apple silicon e Intel) y Windows (amd64, Windows 10 versión 1903 o posterior), y compila programas para más sistemas, como dice [Targets](#targets).
 
 Hay tres formas: el instalador, un archivo de la versión que descargas tú mismo o una compilación desde el código fuente.
 
@@ -32,7 +32,7 @@ luna --version
 ```
 
 ```text
-luna 0.2.0 Lucero (<commit>)
+luna 0.2.1 Lucero (<commit>)
 ```
 
 Los dos instaladores aceptan las mismas dos opciones. Cada una también lee una variable de entorno, que la opción sustituye.
@@ -40,39 +40,39 @@ Los dos instaladores aceptan las mismas dos opciones. Cada una también lee una 
 | Opción | Variable | Significado |
 |---|---|---|
 | `--prefix DIR` (Windows: `-Prefix DIR`) | `LUNA_HOME` | Dónde va luna. Por defecto es `$HOME/.luna`. |
-| `--version V` (Windows: `-Version V`) | `LUNA_VERSION` | La versión a instalar, como `0.2.0`. Por defecto es la última. |
+| `--version V` (Windows: `-Version V`) | `LUNA_VERSION` | La versión a instalar, como `0.2.1`. Por defecto es la última. |
 
 Las opciones llegan al script después de `sh -s --`:
 
 ```sh
-curl -fsSL https://lunabox.org/install.sh | sh -s -- --prefix ~/tools/luna --version 0.2.0
+curl -fsSL https://lunabox.org/install.sh | sh -s -- --prefix ~/tools/luna --version 0.2.1
 ```
 
 En Windows, pasa las opciones al script como un bloque de script. `-AddToPath` añade luna a tu `PATH` de usuario sin preguntar, y `-NoPath` nunca lo toca:
 
 ```powershell
-& ([scriptblock]::Create((irm https://lunabox.org/install.ps1))) -Prefix D:\luna -Version 0.2.0 -NoPath
+& ([scriptblock]::Create((irm https://lunabox.org/install.ps1))) -Prefix D:\luna -Version 0.2.1 -NoPath
 ```
 
 El instalador de Unix necesita `curl` o `wget`, `tar`, `gzip` y `sha256sum` o `shasum`, y los comprueba antes de descargar nada. Elige el archivo de tu sistema y arquitectura. Ejecútalo otra vez para actualizar: instala la versión nueva, apunta `bin/luna` a ella y elimina la anterior.
 
 ## Descarga un archivo
 
-Cada versión tiene un archivo por sistema, y `SHA256SUMS` con sus sumas de comprobación. Los archivos de 0.2.0 son:
+Cada versión tiene un archivo por sistema, y `SHA256SUMS` con sus sumas de comprobación. Los archivos de 0.2.1 son:
 
 | Sistema | Archivo |
 |---|---|
-| Linux | `luna-0.2.0-linux-amd64.tar.gz`, `luna-0.2.0-linux-arm64.tar.gz`, `luna-0.2.0-linux-rv64.tar.gz` |
-| macOS | `luna-0.2.0-macos-arm64.tar.gz`, `luna-0.2.0-macos-amd64.tar.gz` |
-| Windows | `luna-0.2.0-windows-amd64.zip` |
+| Linux | `luna-0.2.1-linux-amd64.tar.gz`, `luna-0.2.1-linux-arm64.tar.gz`, `luna-0.2.1-linux-rv64.tar.gz` |
+| macOS | `luna-0.2.1-macos-arm64.tar.gz`, `luna-0.2.1-macos-amd64.tar.gz` |
+| Windows | `luna-0.2.1-windows-amd64.zip` |
 
-Están en la [página de versiones](https://github.com/wux4an/luna/releases/tag/v0.2.0). Cada uno contiene un directorio con `luna` (`luna.exe` en Windows), su `lib/` y el `LICENSE`.
+Están en la [página de versiones](https://github.com/wux4an/luna/releases/tag/v0.2.1). Cada uno contiene un directorio con `luna` (`luna.exe` en Windows), su `lib/` y el `LICENSE`.
 
 1. Descarga el archivo de tu equipo y el archivo con las sumas de comprobación. Cambia el nombre del archivo de abajo por el tuyo.
 
    ```sh
-   curl -LO https://github.com/wux4an/luna/releases/download/v0.2.0/luna-0.2.0-linux-amd64.tar.gz
-   curl -LO https://github.com/wux4an/luna/releases/download/v0.2.0/SHA256SUMS
+   curl -LO https://github.com/wux4an/luna/releases/download/v0.2.1/luna-0.2.1-linux-amd64.tar.gz
+   curl -LO https://github.com/wux4an/luna/releases/download/v0.2.1/SHA256SUMS
    ```
 
 2. Comprueba el archivo con las sumas de comprobación. El comando imprime `OK` para él. En macOS, usa `shasum -a 256` en lugar de `sha256sum`.
@@ -84,8 +84,8 @@ Están en la [página de versiones](https://github.com/wux4an/luna/releases/tag/
 3. Descomprímelo y pon el directorio en tu `PATH`.
 
    ```sh
-   tar -xzf luna-0.2.0-linux-amd64.tar.gz
-   export PATH="$PWD/luna-0.2.0-linux-amd64:$PATH"
+   tar -xzf luna-0.2.1-linux-amd64.tar.gz
+   export PATH="$PWD/luna-0.2.1-linux-amd64:$PATH"
    ```
 
 4. Comprueba la versión.
@@ -97,11 +97,11 @@ Están en la [página de versiones](https://github.com/wux4an/luna/releases/tag/
 En Windows, en PowerShell, los mismos pasos son estos. Compara el hash que imprime `Get-FileHash` con la línea del archivo en `SHA256SUMS`:
 
 ```powershell
-Invoke-WebRequest https://github.com/wux4an/luna/releases/download/v0.2.0/luna-0.2.0-windows-amd64.zip -OutFile luna-0.2.0-windows-amd64.zip
-Invoke-WebRequest https://github.com/wux4an/luna/releases/download/v0.2.0/SHA256SUMS -OutFile SHA256SUMS
-Get-FileHash luna-0.2.0-windows-amd64.zip -Algorithm SHA256
-Expand-Archive luna-0.2.0-windows-amd64.zip -DestinationPath .
-$env:Path = "$PWD\luna-0.2.0-windows-amd64;$env:Path"
+Invoke-WebRequest https://github.com/wux4an/luna/releases/download/v0.2.1/luna-0.2.1-windows-amd64.zip -OutFile luna-0.2.1-windows-amd64.zip
+Invoke-WebRequest https://github.com/wux4an/luna/releases/download/v0.2.1/SHA256SUMS -OutFile SHA256SUMS
+Get-FileHash luna-0.2.1-windows-amd64.zip -Algorithm SHA256
+Expand-Archive luna-0.2.1-windows-amd64.zip -DestinationPath .
+$env:Path = "$PWD\luna-0.2.1-windows-amd64;$env:Path"
 luna --version
 ```
 
@@ -109,7 +109,7 @@ Luna encuentra sus archivos en un directorio `lib/luna/`, junto al ejecutable y 
 
 ```sh
 mkdir -p ~/.local/bin
-ln -s "$PWD/luna-0.2.0-linux-amd64/luna" ~/.local/bin/luna
+ln -s "$PWD/luna-0.2.1-linux-amd64/luna" ~/.local/bin/luna
 ```
 
 Luna es un programa estático. No necesita nada más en tu equipo y no usa ningún compilador de tu sistema.
@@ -140,7 +140,7 @@ Necesitas un programa: **xmake**, la herramienta de compilación. Instálala des
    ```
 
    ```text
-   luna 0.2.0 creciente (<commit>)
+   luna 0.2.1 creciente (<commit>)
    ```
 
 `xmake` escribe el ejecutable en `./luna`, en la raíz del repositorio. El ejecutable pesa unos 257 MiB, porque el compilador va dentro. Una compilación de un commit que no es una versión publicada dice `creciente` (creciente, en fase de luna creciente) en lugar del nombre de la versión.

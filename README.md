@@ -4,7 +4,7 @@
   <p><strong>Write Lua. Ship a binary.</strong></p>
   <p>
     <img src="https://img.shields.io/badge/Lua-5.1-2C2D72?logo=lua" alt="Lua 5.1">
-    <img src="https://img.shields.io/badge/release-Lucero%200.2.0-informational" alt="Release: Lucero 0.2.0">
+    <img src="https://img.shields.io/badge/release-Lucero%200.2.1-informational" alt="Release: Lucero 0.2.1">
     <img src="https://img.shields.io/badge/status-beta-yellow" alt="Status: beta">
     <img src="https://img.shields.io/badge/license-MPL--2.0-brightgreen" alt="License: MPL-2.0">
   </p>
@@ -29,14 +29,14 @@ Everything Luna needs is inside it: the Lua VM, the standard library (`@std`)
 and a full C/C++ compiler (Clang, LLVM and LLD). It never calls a tool that is
 installed on your machine.
 
-Luna is in **beta**. The current release is **Lucero** (0.2.0), the first beta,
+Luna is in **beta**. The current release is **Lucero** (0.2.1), the first beta,
 and the release where luna itself runs on macOS and Windows. What works is
 tested, but commands and `@std` can still change before 1.0. Its notes are in
 [`docs/releases/0.2.0.md`](docs/releases/0.2.0.md).
 
 ## Install
 
-luna 0.2.0 runs on Linux (amd64, arm64, riscv64), macOS (Apple silicon and Intel)
+luna 0.2.1 runs on Linux (amd64, arm64, riscv64), macOS (Apple silicon and Intel)
 and Windows (amd64, Windows 10 version 1903 or later).
 
 ### The installer
@@ -60,7 +60,7 @@ on Windows) chooses another directory, and `LUNA_VERSION` (or `--version V`,
 `-Version V`) another release than the latest:
 
 ```sh
-curl -fsSL https://lunabox.org/install.sh | sh -s -- --prefix ~/tools/luna --version 0.2.0
+curl -fsSL https://lunabox.org/install.sh | sh -s -- --prefix ~/tools/luna --version 0.2.1
 ```
 
 ```sh
@@ -68,22 +68,22 @@ luna --version
 ```
 
 ```text
-luna 0.2.0 Lucero (<commit>)
+luna 0.2.1 Lucero (<commit>)
 ```
 
 ### An archive, by hand
 
-Each release on the [releases page](https://github.com/wux4an/luna/releases/tag/v0.2.0)
-has one archive per system and `SHA256SUMS`: `luna-0.2.0-linux-{amd64,arm64,rv64}.tar.gz`,
-`luna-0.2.0-macos-{arm64,amd64}.tar.gz` and `luna-0.2.0-windows-amd64.zip`. Download
+Each release on the [releases page](https://github.com/wux4an/luna/releases/tag/v0.2.1)
+has one archive per system and `SHA256SUMS`: `luna-0.2.1-linux-{amd64,arm64,rv64}.tar.gz`,
+`luna-0.2.1-macos-{arm64,amd64}.tar.gz` and `luna-0.2.1-windows-amd64.zip`. Download
 yours and the checksums, verify, unpack, and put the directory on your `PATH`:
 
 ```sh
-curl -LO https://github.com/wux4an/luna/releases/download/v0.2.0/luna-0.2.0-linux-amd64.tar.gz
-curl -LO https://github.com/wux4an/luna/releases/download/v0.2.0/SHA256SUMS
+curl -LO https://github.com/wux4an/luna/releases/download/v0.2.1/luna-0.2.1-linux-amd64.tar.gz
+curl -LO https://github.com/wux4an/luna/releases/download/v0.2.1/SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS   # on macOS: shasum -a 256 --check --ignore-missing SHA256SUMS
-tar -xzf luna-0.2.0-linux-amd64.tar.gz
-export PATH="$PWD/luna-0.2.0-linux-amd64:$PATH"
+tar -xzf luna-0.2.1-linux-amd64.tar.gz
+export PATH="$PWD/luna-0.2.1-linux-amd64:$PATH"
 luna version
 ```
 
