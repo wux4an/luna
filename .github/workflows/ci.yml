@@ -487,6 +487,16 @@ jobs:
           echo "2640fc56a795f29d28ef15e13c34a47e223960b0240e8cb0a82d9b0738695333  $T/lua.tgz" > "$T/lua.sum"
           (command -v sha256sum >/dev/null && sha256sum -c "$T/lua.sum") || shasum -a 256 -c "$T/lua.sum"
           mkdir -p deps && tar -xzf "$T/lua.tgz" -C deps
+      - name: lsp changes, alone (hunting the macOS flake)
+        continue-on-error: true
+        run: |
+          fail=0
+          for i in 1 2 3; do
+            echo "::group::try $i"
+            env -i LUNA="$PWD/luna" HOME="$HOME" "$PWD/luna" test --timeout 900 --filter changes tests/lsp/lsp_test.lua || fail=1
+            echo "::endgroup::"
+          done
+          exit $fail
       - name: The bridge suite (luna bridge end to end)
         run: |
           luna run tests/run.lua bridge && exit 0
