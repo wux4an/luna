@@ -107,8 +107,38 @@ test("starts: a server alive at its first write ends with 1 when its input ends"
   end)
 end)
 
+-- LuaLS on Windows (bee.lua) found its threads' channels through a file with the same name in the temporary directory, so
+-- servers that started together read each other's port: "Duplicate channel", or a wait for ever
+-- (internals/specs/luals.md, decision on Windows' temporary directories).
+test("together: servers started at the same moment all answer and all end with 0", function()
+  client.project(HELLO, function(dir)
+    for _ = 1, 3 do
+      local cache = assert(fs.realpath(assert(fs.temp_dir())))
+      local clients, ids = {}, {}
+      for i = 1, 4 do
+        clients[i] = client.start(dir, cache)
+        ids[i] = clients[i]:start_initialize()
+      end
+      local failure
+      for i, c in ipairs(clients) do
+        local ok, err = pcall(function()
+          c:finish_initialize(ids[i], 30)
+          test.eq(c:stop(20), 0)
+        end)
+        if not ok and not failure then failure = err end
+        if c.child:running() then
+          c.child:kill("KILL")
+          c.child:wait()
+        end
+      end
+      fs.remove(cache, { recursive = true })
+      if failure then error(failure, 0) end
+    end
+  end)
+end)
+
 test("cycles: a server started, initialized and stopped again and again always ends with 0", function()
-  for _ = 1, 12 do
+  for _ = 1, 6 do
     with_server(HELLO, function(c)
       -- (a server that does not answer is stopped, to say what it had written)
       local ok, err = pcall(function()

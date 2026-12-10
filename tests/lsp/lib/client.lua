@@ -212,20 +212,35 @@ end
 -- initialize + initialized, with the editor's capabilities a common
 -- editor has.
 function Client:initialize(timeout)
-  local response = self:request("initialize", {
-    processId = json.null,
-    rootUri = client.uri(self.dir),
-    workspaceFolders = { { uri = client.uri(self.dir), name = "test" } },
-    capabilities = {
-      workspace = { configuration = true, workspaceFolders = true, didChangeWatchedFiles = { dynamicRegistration = true } },
-      window = { workDoneProgress = true },
-      textDocument = {
-        hover = { contentFormat = { "markdown", "plaintext" } },
-        publishDiagnostics = { relatedInformation = true },
-        synchronization = { didSave = true },
+  return self:finish_initialize(self:start_initialize(), timeout)
+end
+
+-- Sends the initialize request: its id (so several servers can be started at the same moment).
+function Client:start_initialize()
+  self.next_id = self.next_id + 1
+  self:send({
+    id = self.next_id,
+    method = "initialize",
+    params = {
+      processId = json.null,
+      rootUri = client.uri(self.dir),
+      workspaceFolders = { { uri = client.uri(self.dir), name = "test" } },
+      capabilities = {
+        workspace = { configuration = true, workspaceFolders = true, didChangeWatchedFiles = { dynamicRegistration = true } },
+        window = { workDoneProgress = true },
+        textDocument = {
+          hover = { contentFormat = { "markdown", "plaintext" } },
+          publishDiagnostics = { relatedInformation = true },
+          synchronization = { didSave = true },
+        },
       },
     },
-  }, timeout)
+  })
+  return self.next_id
+end
+
+function Client:finish_initialize(id, timeout)
+  local response = self:response(id, timeout)
   self:notify("initialized", {})
   return response
 end

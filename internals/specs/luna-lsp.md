@@ -389,3 +389,19 @@ None. The user's answers of 2026-10-30 are below.
     - An unused declared input is not reported (decision 12).
     - Writes to the editor block, which only a client that does not read
       while it writes would notice.
+17. **The Windows flake of the suite, and what it was (2026-12-10).** In `quick-windows` a test sometimes failed with
+    `child:write: stdin: broken pipe`, the server "ended with code 0 after 0.3 s, having written nothing". Two causes, both found
+    with a stress test (`cycles` and `together` in tests/lsp/lsp_test.lua, three processes at once, 120 runs of 12 starts):
+    - **The test client wrote to a server that had ended, correctly.** After `exit` the client keeps reading, as an editor does,
+      and answers the requests LuaLS still sends (configuration, progress). `luna lsp` ends with 0 when it has read `exit` after
+      `shutdown`, whatever LuaLS still asks, so the answer met a closed pipe. `luna lsp` was right; the client now drops the
+      answer to a server request once `exit` was sent (`Client:send(message, quiet)`), as an editor does with a closed server.
+    - **LuaLS died or hung at its start on Windows.** A server whose LuaLS stopped with code 1 (`script\pub\pub.lua:67: Duplicate
+      channel 'task:4'`) or never answered. bee.lua's channels are socket pairs, which on Windows are found through a file made
+      with `GetTempFileNameW(tmpdir, "bee", 1, ...)`: always `<temporary directory>\bee1.tmp`. Two LuaLS that start together write
+      and read the same file, and connect to each other's port (an error, or a `select` without a limit). Fix: every LuaLS luna
+      starts (`luna lsp`, `lint`/`--check`, `doc`, the scripts of `luna fmt`) has `TEMP` and `TMP` pointing to a directory of its
+      own (its `run` directory; `luals.lua`'s `own_temp`), on Windows only. LuaLS's files are not touched. What is left: the
+      workers of one `--check` share their parent's directory and start together; they have not been seen to collide.
+    - `luna lsp` says why it ends on its own to stderr: the editor's input ended before `initialize`, LuaLS's output ended
+      (with its exit code and the read's error). Evidence: 0 failures of 120 stress runs after the fix; before, 7, 4 and 7.

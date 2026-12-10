@@ -1448,6 +1448,13 @@ build report are done (internals/specs/build-project.md).
 - A test that runs `luna` with `env -i` must pass `LUNA_CACHE_DIR` as a real path in that same command (a
   shell variable that was set by an earlier command is empty): without a cache `build.lua` does not run in a
   debug `luna repl`/`run`, and the project tests fail with "module not found".
+- LuaLS on Windows: bee.lua finds its channels' socket pairs through `<TEMP>\bee1.tmp`, so two LuaLS that start at the same moment
+  collide ("Duplicate channel 'task:N'" or a hang). Every LuaLS luna starts gets `TEMP`/`TMP` of its own (`own_temp` in
+  `luna.cmd.lib.luals`): a new place that spawns LuaLS uses it. The lsp suite's client drops its answer to a server request once
+  `exit` was sent (the server ends with 0 then, correctly); `cycles` and `together` in tests/lsp/lsp_test.lua are the stress tests.
+- A luna doc site's head script gives a slash only to an `index.html` page and leaves a URL once (hosts with pretty URLs serve
+  `all.html` at `/all`); search parts are `search/words-<hex of the first letter's code point>.js` (ASCII file names). See
+  internals/specs/luna-doc.md, decision 49.
 - `luna bridge` (internals/specs/luna-bridge.md, decisions 12 to 18): a host is alive by pid **and start time**
   (`/proc/<pid>/stat` field 22), never by pid alone; its directory is built complete and renamed into place.
   The SDK opens the pipes `r+b` (a write must never meet a closed pipe: SIGPIPE kills the engine) and polls

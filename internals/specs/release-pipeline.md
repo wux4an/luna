@@ -673,3 +673,9 @@ other difference is fixed in luna. What was found:
 - `release.yml` (phase 6) needs nothing new beyond stage 4's list, except that the macOS `verify` job should run the same
   `luna test tests/std/{color,log,process,signal,tty}_test.lua` step as `quick-macos`.
 
+### The lsp flake, solved (2026-12-10)
+
+- The rare failure of `quick-windows`' lsp suite had two causes (internals/specs/luna-lsp.md, decision 17): the test client answering a
+  server request after `exit` to a server that had ended with 0 (the server was right), and LuaLS dying or hanging at its start on
+  Windows when two LuaLS started together (bee.lua's channels meet in `<TEMP>\bee1.tmp`; each LuaLS now has a temporary directory of its
+  own). The suite has two stress tests (`cycles`, `together`) that fail within a few runs without the fix.

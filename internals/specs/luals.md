@@ -183,3 +183,7 @@ tests/luals/fixtures/        small projects: @std requires, a type error
    the rest as luamake builds it (`rtti = "off"`).
 4. Every language of `locale/` is installed (708 KB): LuaLS picks the
    user's (the user, 2026-10-19).
+17. **One temporary directory per LuaLS on Windows (2026-12-10).** bee.lua's channels on Windows are socket pairs found through
+    `<TEMP>\bee1.tmp` (`GetTempFileNameW` with a fixed number), so LuaLS processes that start together read each other's
+    port: "Duplicate channel 'task:N'" or an endless wait. luna starts each LuaLS with `TEMP` and `TMP` set to its own `run`
+    directory (`luna.cmd.lib.luals`, `own_temp`). Details and evidence: luna-lsp.md, decision 17.
