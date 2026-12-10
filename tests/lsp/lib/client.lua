@@ -36,7 +36,8 @@ end
 function client.start(dir, cache)
   local child = assert(process.spawn({ client.LUNA, "lsp" }, {
     cwd = dir,
-    env = { LUNA_CACHE_DIR = cache },
+    -- (LuaLS's log at debug level: a failure shows what LuaLS did, its file events and what it published)
+    env = { LUNA_CACHE_DIR = cache, LUNA_LUALS_LOG = "debug" },
     clear_env = true,
     stdin = "pipe",
     stdout = "pipe",
@@ -52,6 +53,8 @@ function client.start(dir, cache)
     notifications = {},
     server_requests = {},
     seen_diagnostics = {},
+    started = time.monotonic(),
+    history = {},
   }, Client)
 end
 
@@ -60,6 +63,7 @@ end
 -- server that has ended drops the answer.
 function Client:send(message, quiet)
   message.jsonrpc = "2.0"
+  self:record(">", message)
   local body = json.encode(message)
   local ok, message, code = self.child:write("Content-Length: " .. #body .. "\r\n\r\n" .. body)
   if not ok then
@@ -89,6 +93,7 @@ function Client:read_one(left)
         local message = assert(json.decode(body))
         -- The bytes too, for checks of the encoding ([] and not {}).
         if type(message) == "table" and message.method then message.body = body end
+        self:record("<", message)
         return message
       end
     end
@@ -127,8 +132,35 @@ function Client:take(message)
   end
 end
 
--- The end of LuaLS's own log (`<cache>/luals/run-*/service.log`, where luna lsp puts it): what a LuaLS that went
--- quiet says about it. "" when there is none.
+-- One line of the conversation, for a failure's message: seconds since the start, `>` to the server or `<` from it,
+-- the method (or the id of a response), and for documents their uri's file, version and diagnostics' codes.
+function Client:record(way, message)
+  if type(message) ~= "table" then return end
+  local params = type(message.params) == "table" and message.params or {}
+  -- (a progress's reports are many and say nothing here: its begin and end are kept)
+  if type(params.value) == "table" and params.value.kind == "report" then return end
+  local doc = type(params.textDocument) == "table" and params.textDocument or {}
+  local uri = params.uri or doc.uri
+  local parts = { ("%7.2f %s %s"):format(time.monotonic() - self.started, way,
+    message.method or ("response " .. tostring(message.id))) }
+  if message.method and message.id ~= nil then parts[#parts + 1] = "id " .. tostring(message.id) end
+  if type(uri) == "string" then parts[#parts + 1] = uri:match("[^/]*$") end
+  local version = params.version or doc.version
+  if version ~= nil then parts[#parts + 1] = "v" .. tostring(version) end
+  if type(params.diagnostics) == "table" then
+    local codes = {}
+    for _, d in ipairs(params.diagnostics) do codes[#codes + 1] = tostring(type(d) == "table" and d.code) end
+    parts[#parts + 1] = "[" .. table.concat(codes, " ") .. "]"
+  end
+  if type(params.value) == "table" and params.value.kind then
+    parts[#parts + 1] = tostring(params.value.kind) .. " " .. tostring(params.value.title or params.value.message or "")
+  end
+  self.history[#self.history + 1] = table.concat(parts, " ")
+end
+
+-- What LuaLS's own logs say (`<cache>/luals/run-*/`, where luna lsp puts them): `service.log` until the editor names
+-- its folder, then a log per workspace (`file_<path>.log`), which says what LuaLS did with the documents (at debug
+-- level, which the client asks for: file events, publishes). The end of each; "" when there is none.
 function Client:luals_log()
   local base = self.cache and (self.cache .. "/luals")
   local runs = base and fs.list(base)
@@ -137,8 +169,16 @@ function Client:luals_log()
   for _, entry in ipairs(runs) do
     local name = type(entry) == "table" and entry.name or entry
     if tostring(name):find("^run%-") then
-      local text = fs.read(base .. "/" .. name .. "/service.log") or ""
-      log = log .. text:sub(-3000)
+      local dir = base .. "/" .. name
+      local files = fs.list(dir) or {}
+      table.sort(files, function(a, b) return tostring(a) > tostring(b) end) -- (service.log first)
+      for _, file in ipairs(files) do
+        file = type(file) == "table" and file.name or file
+        if tostring(file):find("%.log$") then
+          local text = fs.read(dir .. "/" .. file) or ""
+          log = log .. ("== %s (%d bytes)\n%s\n"):format(file, #text, text:sub(-20000))
+        end
+      end
     end
   end
   return log
@@ -148,7 +188,9 @@ end
 function Client:why()
   if not self.ended then
     local log = self:luals_log()
-    return log ~= "" and ("time is up; the end of LuaLS's log:\n%s"):format(log) or "time is up"
+    local said = ("time is up; the messages, in seconds since the server started:\n%s"):format(
+      table.concat(self.history, "\n"))
+    return log ~= "" and ("%s\nthe end of LuaLS's logs:\n%s"):format(said, log) or said
   end
   local result = self.child:wait(5)
   if not result then return "the server ended" end

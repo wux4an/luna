@@ -622,19 +622,28 @@ function luals.serve(settings, opts)
   local run, meta = workspace(home)
   if not run then return nil, meta end
   run = fs.realpath(run) or run
-  local config = run .. "/config.json"
-  local ok, write_err = fs.write(config, json.encode(settings))
+  -- (the settings file in a directory of its own: LuaLS watches that directory, and its logs, written in `run`, would
+  -- otherwise be a file event for every line, each one logged again at debug level)
+  local config = run .. "/settings/config.json"
+  local ok, write_err = fs.write(config, json.encode(settings), { parents = true })
   if not ok then
     fs.remove(run, { recursive = true })
     return nil, write_err
   end
   -- (Windows: LuaLS matches the settings file against the path its watcher reports, which has backslashes)
   local watched = package.config:sub(1, 1) == "\\" and config:gsub("/", "\\") or config
-  local child, spawn_err = process.spawn({ binary(home), "--configpath=" .. watched,
-      "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. (opts and opts.locale or "en-us"),
-      -- The plugin is luna's own (the settings file names it over any
-      -- .luarc.json): LuaLS would ask the editor to trust it, every session.
-      "--trust_all_plugins=true" },
+  local argv = { binary(home), "--configpath=" .. watched,
+    "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. (opts and opts.locale or "en-us"),
+    -- The plugin is luna's own (the settings file names it over any
+    -- .luarc.json): LuaLS would ask the editor to trust it, every session.
+    "--trust_all_plugins=true" }
+  -- LUNA_LUALS_LOG: the level of LuaLS's own logs (`<run>/*.log`), to see what it did (the tests of luna lsp
+  -- ask for debug: its file events and what it published).
+  local level = os.getenv("LUNA_LUALS_LOG")
+  if level == "trace" or level == "debug" or level == "info" or level == "warn" or level == "error" then
+    argv[#argv + 1] = "--loglevel=" .. level
+  end
+  local child, spawn_err = process.spawn(argv,
     { stdin = "pipe", stdout = "pipe", stderr = "null", env = own_temp(run) })
   if not child then
     fs.remove(run, { recursive = true })
