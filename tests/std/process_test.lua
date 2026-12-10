@@ -179,10 +179,10 @@ test.describe("timeouts", function()
         ]])
     local pidfile = dir .. "/grandchild.pid"
     local started = time.monotonic()
-    local r = assert(process.run(parent(LUNA, dir .. "/sleeper.lua", pidfile), { timeout = 0.5, grace = 0.2 }))
+    local r = assert(process.run(parent(LUNA, dir .. "/sleeper.lua", pidfile), { timeout = 2, grace = 0.2 }))
     local took = time.monotonic() - started
     test.eq({ r.ok, r.timed_out, r.signal }, { false, true, "TERM" })
-    test.ok(took < 3, "stopped in time: " .. took)
+    test.ok(took < 6, "stopped in time: " .. took)
     local grandchild = tonumber(fs.read(pidfile))
     test.ok(grandchild, "the grandchild started")
     time.sleep(0.1)

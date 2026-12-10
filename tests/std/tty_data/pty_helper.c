@@ -19,6 +19,7 @@
  * PTY_PAUSE_MS=N writes INPUT in pieces split at each '|', N milliseconds apart.
  *
  * usage: pty_helper COLS ROWS INPUT SIGNAL command [args...] */
+#include <errno.h>
 #include <poll.h>
 #ifdef __APPLE__
 /* (libSystem has openpty; luna's macOS headers have no <util.h> to declare it) */
@@ -160,7 +161,12 @@ int main(int argc, char **argv) {
         if (!done && waitpid(pid, &status, WNOHANG) == pid)
             done = 1;
     }
-    tcgetattr(slave, &after);
+    /* (macOS ends the read of the master before the command is reaped: its status is asked for here) */
+    while (!done && waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+    }
+    /* (and it revokes the slave once its session leader is gone: the master answers for it there) */
+    if (tcgetattr(slave, &after) != 0)
+        tcgetattr(master, &after);
     if (WIFEXITED(status))
         printf("\n--\nstatus=exit:%d\n", WEXITSTATUS(status));
     else
