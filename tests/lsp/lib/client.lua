@@ -122,13 +122,22 @@ function Client:take(message)
   end
 end
 
+-- Why a read found nothing: time is up, or the server ended (how: its code and what it wrote to stderr).
+function Client:why()
+  if not self.ended then return "time is up" end
+  local result = self.child:wait(5)
+  if not result then return "the server ended" end
+  return ("the server ended with code %s, signal %s, after %.1f s, its stderr being %q"):format(tostring(result.code),
+    tostring(result.signal), result.duration, result.stderr)
+end
+
 -- Waits for the response to request `id`.
 function Client:response(id, timeout)
   local deadline = time.monotonic() + (timeout or 60)
   while not self.responses[id] do
     local message = self:read_one(deadline - time.monotonic())
     if not message then
-      error(("no response to request %s (%s)"):format(id, self.ended and "the server ended" or "time is up"), 2)
+      error(("no response to request %s (%s)"):format(id, self:why()), 2)
     end
     self:take(message)
   end
@@ -174,7 +183,7 @@ function Client:wait(match, timeout, what)
     end
     local message = self:read_one(deadline - time.monotonic())
     if not message then
-      error(("no %s (%s)"):format(what or "notification", self.ended and "the server ended" or "time is up"), 2)
+      error(("no %s (%s)"):format(what or "notification", self:why()), 2)
     end
     self:take(message)
   end
