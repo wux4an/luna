@@ -1,21 +1,21 @@
 /*
- *  ___________________________________
- * / luna/src/std/process/win32.c      \
- * |                                   |
- * | @std.process on Windows:          |
- * | CreateProcess, pipes, job objects |
- * |                                   |
- * | License: MPL 2.0                  |
- * |                                   |
- * \ Copyright (c) 2026 wux4an         /
- *  -----------------------------------
+ *  _________________________________________
+ * / luna/process/spawn_windows.c            \
+ * |                                         |
+ * | @std.process on Windows: CreateProcess, |
+ * | pipes, job objects                      |
+ * |                                         |
+ * | License: MPL 2.0                        |
+ * |                                         |
+ * \ Copyright (c) 2026 wux4an               /
+ *  -----------------------------------------
  *        \   ,__,
  *         \  (oo)____
  *            (__)    )\
  *               ||--|| *
  */
 
-#ifdef _WIN32
+
 
 #include "std/errors.h"
 #include "std/std.h"
@@ -1135,7 +1135,7 @@ static int core_kill(lua_State *L) {
     return 1;
 }
 
-int luaopen_std_process_native(lua_State *L) {
+int luna_process_core_open(lua_State *L) {
     static const luaL_Reg methods[] = {
         {"close_stdin", child_close_stdin}, {"communicate", child_communicate}, {"kill", child_kill},
         {"lines", child_lines},             {"read", child_read},               {"running", child_running},
@@ -1163,4 +1163,3 @@ int luaopen_std_process_native(lua_State *L) {
     return 1;
 }
 
-#endif

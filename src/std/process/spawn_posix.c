@@ -1,21 +1,21 @@
 /*
- *  ___________________________________
- * / luna/src/std/process/native.c     \
- * |                                   |
- * | @std.process: native core (spawn, |
- * | pipes, signals)                   |
- * |                                   |
- * | License: MPL 2.0                  |
- * |                                   |
- * \ Copyright (c) 2026 wux4an         /
- *  -----------------------------------
+ *  __________________________________
+ * / luna/process/spawn_posix.c       \
+ * |                                  |
+ * | @std.process on Linux and macOS: |
+ * | posix_spawn, pipes, signals      |
+ * |                                  |
+ * | License: MPL 2.0                 |
+ * |                                  |
+ * \ Copyright (c) 2026 wux4an        /
+ *  ----------------------------------
  *        \   ,__,
  *         \  (oo)____
  *            (__)    )\
  *               ||--|| *
  */
 
-#ifndef _WIN32
+
 #define _GNU_SOURCE /* pipe2, posix_spawn_file_actions_addchdir_np, POSIX_SPAWN_SETSID */
 
 #include "std/errors.h"
@@ -1138,7 +1138,7 @@ static int core_kill(lua_State *L) {
     return 1;
 }
 
-int luaopen_std_process_native(lua_State *L) {
+int luna_process_core_open(lua_State *L) {
     static const luaL_Reg methods[] = {
         {"close_stdin", child_close_stdin}, {"communicate", child_communicate}, {"kill", child_kill},
         {"lines", child_lines},             {"read", child_read},               {"running", child_running},
@@ -1167,4 +1167,3 @@ int luaopen_std_process_native(lua_State *L) {
     return 1;
 }
 
-#endif /* !_WIN32: win32.c */
