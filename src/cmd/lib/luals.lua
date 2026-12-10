@@ -61,6 +61,18 @@ local function workspace(home, temporary)
   return run, meta
 end
 
+-- LuaLS's threads talk through channels that bee.lua makes on Windows with a socket pair, and the pair is found
+-- through a file in the temporary directory with a name that is always the same (`bee1.tmp`): two LuaLS that start
+-- at the same moment read each other's port, so one fails with "Duplicate channel 'task:N'" or waits for ever. Each
+-- LuaLS gets a temporary directory of its own (its `run` directory); elsewhere nothing changes.
+---@param run string
+---@return table<string, string>?
+local function own_temp(run)
+  if package.config:sub(1, 1) ~= "\\" then return nil end
+  local dir = run:gsub("/", "\\")
+  return { TEMP = dir, TMP = dir }
+end
+
 ---luna's settings for LuaLS: Lua 5.1, @std as a library, luna's plugin,
 ---and modules found only as `luna run` finds them (`paths`, relative to
 ---the checked directory: `?.lua` and `lib/?.lua` by default). `globals`:
@@ -438,7 +450,7 @@ function luals.check(path, opts)
   local result, run_err = process.run({ binary(home), "--check=" .. checked,
       "--check_format=json", "--checklevel=Hint", "--configpath=" .. config,
       "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. locale },
-    { timeout = opts.timeout or 600 })
+    { timeout = opts.timeout or 600, env = own_temp(run) })
   local text = fs.read(run .. "/check.json")
   fs.remove(run, { recursive = true })
   if not result then return nil, run_err end
@@ -574,7 +586,7 @@ function luals.doc(dir, opts)
   end
   local result, run_err = process.run({ binary(home), "--doc=" .. dir, "--doc_out_path=" .. run,
     "--configpath=" .. config, "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. (opts.locale or "en-us"),
-    "--trust_all_plugins=true" }, { timeout = opts.timeout or 600 })
+    "--trust_all_plugins=true" }, { timeout = opts.timeout or 600, env = own_temp(run) })
   local text = fs.read(run .. "/luna-doc.json")
   fs.remove(run, { recursive = true })
   if not result then return nil, run_err end
@@ -623,7 +635,7 @@ function luals.serve(settings, opts)
       -- The plugin is luna's own (the settings file names it over any
       -- .luarc.json): LuaLS would ask the editor to trust it, every session.
       "--trust_all_plugins=true" },
-    { stdin = "pipe", stdout = "pipe", stderr = "null" })
+    { stdin = "pipe", stdout = "pipe", stderr = "null", env = own_temp(run) })
   if not child then
     fs.remove(run, { recursive = true })
     return nil, spawn_err
@@ -642,7 +654,10 @@ function luals.run_script(script, args)
   if not home then return nil, err end
   local argv = { binary(home), script }
   for _, a in ipairs(args or {}) do argv[#argv + 1] = a end
-  return process.run(argv)
+  local temp = package.config:sub(1, 1) == "\\" and fs.temp_dir({ prefix = "luna-luals-" }) or nil
+  local result, run_err = process.run(argv, { env = temp and own_temp(temp) or nil })
+  if temp then fs.remove(temp, { recursive = true }) end
+  return result, run_err
 end
 
 return luals
