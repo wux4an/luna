@@ -1248,6 +1248,13 @@ build report are done (internals/specs/build-project.md).
   data from the poller). Its writes to the editor block: the test
   client (`tests/lsp/lib/client.lua`) keeps reading while it waits for
   the server to end, as an editor does.
+- What LuaLS gets wrong is corrected from inside it by `src/luals/fixes.lua`, applied by luna's plugin to the modules
+  LuaLS loaded (internals/specs/luals.md, decision 18): never edit LuaLS's files. Its first fix: a diagnosis holds
+  `diag:<uri>` while it runs and its `clear` closes no newer diagnosis, else a change sent while the previous one is
+  still checked is never diagnosed (the macOS flake, luna-lsp.md decision 18; tests/lsp/stale_diagnosis_test.lua
+  makes the race inside LuaLS with its timers held and checks that LuaLS alone still loses the change). LuaLS's log
+  says `luna: fix <name> applied`. To see what a session did: `LUNA_LSP_TRACE=<file>` (a line per message luna lsp
+  moves) and `LUNA_LUALS_LOG=<level>` (LuaLS's log level and its rpclog); the tests' client prints both on a timeout.
 - `luna lsp` answers formatting itself (luna fmt's pipeline) and turns
   every diagnostic into luna's (`engine.classify`); code actions get
   LuaLS's names back (it offers its actions by name). Settings are

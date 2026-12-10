@@ -187,3 +187,7 @@ tests/luals/fixtures/        small projects: @std requires, a type error
     `<TEMP>\bee1.tmp` (`GetTempFileNameW` with a fixed number), so LuaLS processes that start together read each other's
     port: "Duplicate channel 'task:N'" or an endless wait. luna starts each LuaLS with `TEMP` and `TMP` set to its own `run`
     directory (`luna.cmd.lib.luals`, `own_temp`). Details and evidence: luna-lsp.md, decision 17.
+18. **luna corrects LuaLS from inside it (2026-12-10).** What LuaLS does wrong and luna must not wait for is fixed by
+    `src/luals/fixes.lua`, which luna's plugin applies to the modules LuaLS has loaded (never by editing LuaLS's files): each fix
+    checks that what it changes exists, is applied once per process and says in LuaLS's log whether it was. The first:
+    a newer change of a document whose diagnosis an older, stale diagnosis closed (luna-lsp.md, decision 18).
