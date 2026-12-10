@@ -1,14 +1,19 @@
-# A release of luna (internals/specs/release-pipeline.md, phase 4). Pushing a tag `v<version>` builds luna from
-# that tag (so `luna version` prints `luna <version> <Name> (<sha>)`, a release and not a build of a commit),
-# packs it for each architecture, checks the tarballs on clean machines with the quick suites, and only then
-# publishes the GitHub release. A dry run (a tag such as `v0.1.0-dryrun`, or a manual run with `tag` once this file is on the default branch)
-# does everything but publish.
+# A release of luna (internals/specs/release-pipeline.md, phases 4 and 6). Pushing a tag `v<version>` builds luna
+# from that tag (so `luna version` prints `luna <version> <Name> (<sha>)`, a release and not a build of a commit),
+# packs it for every system, checks the archives on clean machines (the suites that gate each system, and the
+# website's installers), and only then publishes the GitHub release. A dry run (a tag such as `v0.2.0-dryrun`, or a
+# manual run with `tag`) does everything but publish.
 #
-#   plan ── build (amd64, xmake) ──┬── dist (arm64, rv64: luna task dist) ──┐
-#                                  └────────────────────────────────────────┴── sums ── verify ── publish
+#   plan ── build (linux amd64, xmake) ──┬── dist (linux arm64, rv64: luna task dist) ──┐
+#                                        ├── dist-macos (arm64, amd64) ─────────────────┤
+#                                        └── dist-windows (amd64) ──────────────────────┴── sums ──┬── verify (linux)
+#                                                                                                   ├── verify-macos ──── publish
+#                                                                                                   └── verify-windows
 #
 # A release is made only from a commit whose CI run (ci.yml) is green: `plan` finds that run, and the jobs take
 # its `workspace` artifact (the generated tables the tests need). Nothing is compiled by the verification jobs.
+# The macOS and Windows backends of a tag push start cold (a tag cannot read a branch's caches): their jobs have 350
+# minutes. A run on a branch restores the objects of the branch's earlier runs, and saves none.
 # Cut a release: AGENTS.md ("Releases").
 name: release
 
@@ -18,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "The tag to build as, such as v0.1.0-dryrun (nothing is published; the tag is made locally)"
+        description: "The tag to build as, such as v0.2.0-dryrun (nothing is published; the tag is made locally)"
         type: string
         required: true
 
@@ -152,12 +157,12 @@ jobs:
           sh scripts/ci/pack_tree.sh luna "${{ runner.temp }}/luna-tree.tar.zst"
           mkdir -p "${{ runner.temp }}/tree-amd64"
           tar --zstd -C "${{ runner.temp }}/tree-amd64" -xf "${{ runner.temp }}/luna-tree.tar.zst"
-          sh scripts/ci/release_pack.sh "${{ runner.temp }}/tree-amd64" '${{ needs.plan.outputs.base }}' amd64 assets
+          sh scripts/ci/release_pack.sh "${{ runner.temp }}/tree-amd64" '${{ needs.plan.outputs.base }}' linux-amd64 assets
           cp "${{ runner.temp }}/luna-tree.tar.zst" luna-tree.tar.zst
 
       - uses: actions/upload-artifact@v4
         with:
-          name: tarball-amd64
+          name: tarball-linux-amd64
           path: assets/*.tar.gz
           if-no-files-found: error
           compression-level: 0
@@ -220,17 +225,82 @@ jobs:
           echo "$got"
           [ "$got" = "$want" ] || { echo "wanted: $want"; exit 1; }
       - name: Pack
-        run: sh scripts/ci/release_pack.sh dist/${{ matrix.arch }} '${{ needs.plan.outputs.base }}' ${{ matrix.short }} assets
+        run: sh scripts/ci/release_pack.sh dist/${{ matrix.arch }} '${{ needs.plan.outputs.base }}' linux-${{ matrix.short }} assets
       - uses: actions/upload-artifact@v4
         with:
-          name: tarball-${{ matrix.short }}
+          name: tarball-linux-${{ matrix.short }}
           path: assets/*.tar.gz
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
 
+  # luna for macOS and Windows, cross-compiled with the release's luna: LLVM, Clang and libc++ for those targets are
+  # compiled from the pinned sources (phase 5b). A tag push starts cold (about 2.5 hours at 4 cores for each
+  # macOS target and for Windows: the objects of a branch are restored by prefix when the run is on one).
+  dist-host:
+    needs: [plan, build]
+    name: luna for ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: macos/arm64, triple: aarch64-apple-darwin, platform: macos-arm64, out: aarch64-macos, cache: backend-macos-aarch64-apple-darwin, objects: build/backend/aarch64-apple-darwin }
+          - { target: macos/amd64, triple: x86_64-apple-darwin, platform: macos-amd64, out: x86_64-macos, cache: backend-macos-x86_64-apple-darwin, objects: build/backend/x86_64-apple-darwin }
+          - { target: windows/amd64, triple: x86_64-unknown-windows-gnu, platform: windows-amd64, out: x86_64-windows, cache: backend-windows, objects: build/backend/x86_64-unknown-windows-gnu }
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag
+        run: |
+          if [ "${{ needs.plan.outputs.publish }}" != true ]; then git tag -f "v${{ needs.plan.outputs.base }}"; fi
+          git tag --points-at HEAD
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-luna-amd64
+      - uses: actions/download-artifact@v4
+        with:
+          name: workspace
+          run-id: ${{ needs.plan.outputs.ci_run }}
+          github-token: ${{ github.token }}
+      - name: Unpack
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends zstd zip
+          tar --zstd -xf luna-tree.tar.zst
+          tar --zstd -xf workspace.tar.zst
+      # (the same keys as ci.yml's dist-macos and dist-windows: each object is keyed by its source and flags inside)
+      - name: Restore the objects
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ matrix.objects }}
+            build/backend/tools
+            build/backend/src
+          key: ${{ matrix.cache }}-${{ hashFiles('scripts/backend.lock', 'scripts/lib/backend_src.lua', 'scripts/lib/backend_src_units.lua', 'scripts/lib/libcxx.lua', 'src/backend/**') }}-${{ github.run_id }}
+          restore-keys: |
+            ${{ matrix.cache }}-
+      - name: Cross-compile luna
+        run: |
+          start=$(date +%s)
+          ./luna task dist -- ${{ matrix.target }} --out dist/${{ matrix.out }} --jobs 4
+          echo "dist ${{ matrix.target }} took $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Pack
+        run: |
+          file dist/${{ matrix.out }}/luna dist/${{ matrix.out }}/luna.exe 2>/dev/null || true
+          sh scripts/ci/release_pack.sh dist/${{ matrix.out }} '${{ needs.plan.outputs.base }}' ${{ matrix.platform }} assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarball-${{ matrix.platform }}
+          path: |
+            assets/*.tar.gz
+            assets/*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
   sums:
-    needs: [plan, build, dist]
+    needs: [plan, build, dist, dist-host]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -241,9 +311,9 @@ jobs:
         run: |
           set -eu
           ls -l
-          sha256sum luna-*.tar.gz > SHA256SUMS
+          sha256sum luna-*.tar.gz luna-*.zip > SHA256SUMS
           cat SHA256SUMS
-          [ "$(wc -l < SHA256SUMS)" = 3 ]
+          [ "$(wc -l < SHA256SUMS)" = 6 ]
       - uses: actions/upload-artifact@v4
         with:
           name: sha256sums
@@ -252,7 +322,8 @@ jobs:
           retention-days: 14
 
   # What a person who downloads the release does, on machines that have nothing of ours: check the sums, unpack,
-  # run luna from another directory, then the quick suites with that luna over a checkout of the tag.
+  # run luna from another directory, install it with the website's installer, then the quick suites with that luna
+  # over a checkout of the tag.
   verify:
     needs: [plan, sums]
     name: verify ${{ matrix.arch }} ${{ matrix.suites }}
@@ -262,13 +333,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: amd64, runner: ubuntu-latest, build: build, suites: "compiler tools run test watch repl bridge graph fmt luals" }
+          - { arch: amd64, runner: ubuntu-latest, build: build, installer: true, suites: "compiler tools run test watch repl bridge graph fmt luals" }
           - { arch: amd64, runner: ubuntu-latest, build: build, suites: "build project" }
           - { arch: amd64, runner: ubuntu-latest, build: build, suites: "deps lint" }
           - { arch: amd64, runner: ubuntu-latest, build: build, suites: "doc" }
           - { arch: amd64, runner: ubuntu-latest, build: build, suites: "std" }
           - { arch: amd64, runner: ubuntu-latest, build: build, suites: "lsp" }
-          - { arch: arm64, runner: ubuntu-24.04-arm, build: build, suites: "compiler tools run test watch repl bridge graph fmt luals" }
+          - { arch: arm64, runner: ubuntu-24.04-arm, build: build, installer: true, suites: "compiler tools run test watch repl bridge graph fmt luals" }
           - { arch: arm64, runner: ubuntu-24.04-arm, build: build, suites: "build project" }
           - { arch: arm64, runner: ubuntu-24.04-arm, build: build, suites: "deps lint" }
           - { arch: arm64, runner: ubuntu-24.04-arm, build: build, suites: "doc" }
@@ -281,7 +352,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: "{tarball-${{ matrix.arch }},sha256sums}"
+          pattern: "{tarball-linux-${{ matrix.arch }},sha256sums}"
           merge-multiple: true
           path: assets
       - uses: actions/download-artifact@v4
@@ -294,7 +365,11 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-user qemu-user-binfmt zstd
       - name: The release's tarball, as downloaded
-        run: sh scripts/ci/release_verify.sh "$PWD/assets" '${{ needs.plan.outputs.base }}' '${{ needs.plan.outputs.name }}' ${{ matrix.arch }} "$(git rev-parse HEAD)" "${{ runner.temp }}/rel" ${{ matrix.build }}
+        run: sh scripts/ci/release_verify.sh "$PWD/assets" '${{ needs.plan.outputs.base }}' '${{ needs.plan.outputs.name }}' linux-${{ matrix.arch }} "$(git rev-parse HEAD)" "${{ runner.temp }}/rel" ${{ matrix.build }}
+      # The website's installer (https://lunabox.org/install.sh), pointed at these assets by LUNA_INSTALL_BASE
+      - name: The website's install.sh, against this release
+        if: ${{ matrix.installer }}
+        run: sh scripts/ci/release_install.sh "$PWD/assets" '${{ needs.plan.outputs.base }}' '${{ needs.plan.outputs.name }}' "$(git rev-parse HEAD)" "${{ runner.temp }}/installer"
       - name: Unpack the tests' files and put the release's luna over the checkout
         run: |
           tar --zstd -xf workspace.tar.zst
@@ -302,8 +377,135 @@ jobs:
       - name: Run the suites
         run: ./luna run tests/run.lua ${{ matrix.suites }}
 
+  # The same on macOS: the archive as downloaded, the installer, then the suites that gate macOS in ci.yml
+  # (quick-macos) with the archive's luna over a checkout of the tag.
+  verify-macos:
+    needs: [plan, sums]
+    name: verify macos-${{ matrix.tag }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-latest, tag: arm64 }
+          - { runner: macos-15-intel, tag: amd64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{tarball-macos-${{ matrix.tag }},sha256sums}"
+          merge-multiple: true
+          path: assets
+      - name: The release's archive, as downloaded
+        run: sh scripts/ci/release_verify.sh "$PWD/assets" '${{ needs.plan.outputs.base }}' '${{ needs.plan.outputs.name }}' macos-${{ matrix.tag }} "$(git rev-parse HEAD)" "$RUNNER_TEMP/rel" build
+      - name: The website's install.sh, against this release
+        run: sh scripts/ci/release_install.sh "$PWD/assets" '${{ needs.plan.outputs.base }}' '${{ needs.plan.outputs.name }}' "$(git rev-parse HEAD)" "$RUNNER_TEMP/installer"
+      - name: Put the release's luna over the checkout
+        run: |
+          # (in the checkout, as ci.yml's jobs do: some tests need luna's own tree, src/std and docs/, beside luna)
+          cp -a "$RUNNER_TEMP/rel/luna-${{ needs.plan.outputs.base }}-macos-${{ matrix.tag }}/." .
+          echo "$PWD" >> "$GITHUB_PATH"
+          echo "LUNA_CACHE_DIR=$RUNNER_TEMP/luna-cache" >> "$GITHUB_ENV"
+      - name: Lua 5.1.5, the bridge's stand-in engine (scripts/deps.lock's pin)
+        run: |
+          curl -fsSL https://www.lua.org/ftp/lua-5.1.5.tar.gz -o "$RUNNER_TEMP/lua.tgz"
+          echo "2640fc56a795f29d28ef15e13c34a47e223960b0240e8cb0a82d9b0738695333  $RUNNER_TEMP/lua.tgz" > "$RUNNER_TEMP/lua.sum"
+          shasum -a 256 -c "$RUNNER_TEMP/lua.sum"
+          mkdir -p deps && tar -xzf "$RUNNER_TEMP/lua.tgz" -C deps
+      - name: The bridge suite
+        run: |
+          luna run tests/run.lua bridge && exit 0
+          for f in build/tests/logs/*.log; do echo "=== $f"; head -c 6000 "$f"; done
+          exit 1
+      - name: The lint, fmt, lsp and doc suites
+        run: |
+          luna run tests/run.lua lint fmt lsp doc && exit 0
+          for f in build/tests/logs/*.log; do echo "=== $f"; head -c 4000 "$f"; done
+          exit 1
+      - name: The run, test and tools suites
+        run: |
+          luna run tests/run.lua run test tools && exit 0
+          for f in build/tests/logs/*.log; do echo "=== $f"; head -c 4000 "$f"; done
+          exit 1
+      - name: The @std tests that start luna (process, signal, tty, color, log)
+        run: luna test tests/std/color_test.lua tests/std/log_test.lua tests/std/process_test.lua tests/std/signal_test.lua tests/std/tty_test.lua
+
+  # The same on Windows (Git's bash for the steps, PowerShell for the installer).
+  verify-windows:
+    needs: [plan, sums]
+    name: verify windows-amd64
+    runs-on: windows-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{tarball-windows-amd64,sha256sums}"
+          merge-multiple: true
+          path: assets
+      - name: The release's archive, as downloaded
+        run: sh scripts/ci/release_verify.sh "$PWD/assets" '${{ needs.plan.outputs.base }}' '${{ needs.plan.outputs.name }}' windows-amd64 "$(git rev-parse HEAD)" "$(cygpath -u "$RUNNER_TEMP")/rel" build
+      # install.ps1 runs in Windows PowerShell 5.1 and in PowerShell 7, by the script block form and by `irm | iex`
+      - name: The website's install.ps1, against this release
+        shell: pwsh
+        run: >-
+          ./scripts/ci/release_install.ps1
+          -Assets "${{ github.workspace }}/assets"
+          -Version '${{ needs.plan.outputs.base }}'
+          -Name '${{ needs.plan.outputs.name }}'
+          -Sha (git rev-parse HEAD)
+          -Work "$env:RUNNER_TEMP/installer"
+      - name: Put the release's luna over the checkout
+        run: |
+          T="$(cygpath -u "$RUNNER_TEMP")"
+          cp -a "$T/rel/luna-${{ needs.plan.outputs.base }}-windows-amd64/." .
+          echo "$(cygpath -w "$PWD")" >> "$GITHUB_PATH"
+          echo "LUNA_CACHE_DIR=$(cygpath -w "$T/luna-cache")" >> "$GITHUB_ENV"
+      - name: lint, fmt and doc in a project
+        run: |
+          cd "$(cygpath -u "$RUNNER_TEMP")"
+          luna init proj --no-git
+          cd proj
+          luna fmt --check
+          luna lint
+          luna doc --format md > /dev/null
+          luna test
+      - name: Lua 5.1.5, the bridge's stand-in engine (scripts/deps.lock's pin)
+        run: |
+          T="$(cygpath -u "$RUNNER_TEMP")"
+          curl -fsSL https://www.lua.org/ftp/lua-5.1.5.tar.gz -o "$T/lua.tgz"
+          echo "2640fc56a795f29d28ef15e13c34a47e223960b0240e8cb0a82d9b0738695333  $T/lua.tgz" > "$T/lua.sum"
+          sha256sum -c "$T/lua.sum"
+          mkdir -p deps && tar -xzf "$T/lua.tgz" -C deps
+      - name: The bridge suite
+        run: |
+          luna run tests/run.lua bridge && exit 0
+          for f in build/tests/logs/*.log; do echo "=== $f"; head -c 6000 "$f"; done
+          exit 1
+      - name: The lint, fmt, lsp and doc suites
+        run: |
+          luna run tests/run.lua lint fmt lsp doc && exit 0
+          for f in build/tests/logs/*.log; do echo "=== $f"; head -c 3000 "$f"; done
+          exit 1
+      - name: The run, test and tools suites
+        run: |
+          luna run tests/run.lua run test tools && exit 0
+          for f in build/tests/logs/*.log; do echo "=== $f"; head -c 3000 "$f"; done
+          exit 1
+      - name: The deps suite
+        run: |
+          luna run tests/run.lua deps && exit 0
+          for f in build/tests/logs/*.log; do echo "=== $f"; head -c 6000 "$f"; done
+          exit 1
+
   publish:
-    needs: [plan, sums, verify]
+    needs: [plan, sums, verify, verify-macos, verify-windows]
     if: ${{ needs.plan.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -323,5 +525,5 @@ jobs:
           base='${{ needs.plan.outputs.base }}'; name='${{ needs.plan.outputs.name }}'; tag='${{ needs.plan.outputs.tag }}'
           (cd assets && sha256sum -c SHA256SUMS)
           { cat "docs/releases/$base.md"; printf '\n## Checksums\n\n```text\n'; cat assets/SHA256SUMS; printf '```\n'; } > notes.md
-          gh release create "$tag" assets/*.tar.gz assets/SHA256SUMS --verify-tag --latest \
+          gh release create "$tag" assets/*.tar.gz assets/*.zip assets/SHA256SUMS --verify-tag --latest \
             --title "luna $base · $name" --notes-file notes.md
