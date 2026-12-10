@@ -491,7 +491,7 @@ jobs:
         continue-on-error: true
         run: |
           fail=0
-          for level in info info info info info info info info; do
+          for level in debug info debug info debug info debug info debug info debug info; do
             echo "::group::LuaLS's log at $level"
             env -i LUNA="$PWD/luna" HOME="$HOME" LUNA_LUALS_LOG=$level "$PWD/luna" test --timeout 900 --filter changes tests/lsp/lsp_test.lua || { fail=1; echo "FAILED at $level"; }
             echo "::endgroup::"
