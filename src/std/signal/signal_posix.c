@@ -1,21 +1,21 @@
 /*
- *  _______________________________________
- * / luna/src/std/signal/native.c          \
- * |                                       |
- * | @std.signal core: signals recorded in |
- * | C, handled at safe points             |
- * |                                       |
- * | License: MPL 2.0                      |
- * |                                       |
- * \ Copyright (c) 2026 wux4an             /
- *  ---------------------------------------
+ *  _________________________________
+ * / luna/signal/signal_posix.c      \
+ * |                                 |
+ * | @std.signal on Linux and macOS: |
+ * | sigaction, handlers             |
+ * |                                 |
+ * | License: MPL 2.0                |
+ * |                                 |
+ * \ Copyright (c) 2026 wux4an       /
+ *  ---------------------------------
  *        \   ,__,
  *         \  (oo)____
  *            (__)    )\
  *               ||--|| *
  */
 
-#ifndef _WIN32
+
 #include "std/std.h"
 
 #include "lauxlib.h"
@@ -256,7 +256,7 @@ static int c_names(lua_State *L) {
     return 1;
 }
 
-int luaopen_std_signal_native(lua_State *L) {
+int luna_signal_core_open(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"handle", c_handle},
         {"ignore", c_ignore},
@@ -281,4 +281,3 @@ int luaopen_std_signal_native(lua_State *L) {
     luaL_register(L, NULL, functions);
     return 1;
 }
-#endif /* !_WIN32: win32.c */

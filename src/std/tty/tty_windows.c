@@ -1,21 +1,21 @@
 /*
- *  ___________________________________
- * / luna/src/std/tty/win32.c         \
- * |                                   |
- * | @std.tty core: termios, sizes and |
- * | reading keys                      |
- * |                                   |
- * | License: MPL 2.0                  |
- * |                                   |
- * \ Copyright (c) 2026 wux4an         /
- *  -----------------------------------
+ *  ________________________________________
+ * / luna/tty/tty_windows.c                 \
+ * |                                        |
+ * | @std.tty on Windows: console modes and |
+ * | key events                             |
+ * |                                        |
+ * | License: MPL 2.0                       |
+ * |                                        |
+ * \ Copyright (c) 2026 wux4an              /
+ *  ----------------------------------------
  *        \   ,__,
  *         \  (oo)____
  *            (__)    )\
  *               ||--|| *
  */
 
-#ifdef _WIN32
+
 
 #include "std/errors.h"
 #include "std/std.h"
@@ -246,7 +246,7 @@ static int c_read(lua_State *L) {
     return 1;
 }
 
-int luaopen_std_tty_native(lua_State *L) {
+int luna_tty_core_open(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"fd", c_fd},           {"isatty", c_isatty},   {"size", c_size}, {"getattr", c_getattr},
         {"setattr", c_setattr}, {"makeraw", c_makeraw}, {"read", c_read}, {NULL, NULL},
@@ -256,4 +256,3 @@ int luaopen_std_tty_native(lua_State *L) {
     return 1;
 }
 
-#endif
