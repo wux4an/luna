@@ -54,11 +54,15 @@ function client.start(dir, cache)
   }, Client)
 end
 
-function Client:send(message)
+-- Sends a message. `quiet` is for the answer to a request of the server: once `exit` was sent, the server may be
+-- gone (it ends with 0 when it has read `exit`, whatever LuaLS still asks), and an editor that cannot write to a
+-- server that has ended drops the answer.
+function Client:send(message, quiet)
   message.jsonrpc = "2.0"
   local body = json.encode(message)
   local ok, message, code = self.child:write("Content-Length: " .. #body .. "\r\n\r\n" .. body)
   if not ok then
+    if quiet and self.exit_sent then return end
     -- (the server is gone: how it ended is what the test needs, since luna lsp says nothing when it dies at once)
     local result = self.child:wait(5)
     -- (and what it had written: a server that ends at once with code 0 may have said why on stdout)
@@ -109,7 +113,7 @@ function Client:take(message)
       result = {}
       for i = 1, #(message.params.items or {}) do result[i] = json.null end
     end
-    self:send({ id = message.id, result = result })
+    self:send({ id = message.id, result = result }, true)
   elseif message.method then
     if message.method == "textDocument/publishDiagnostics" then
       local seen = self.seen_diagnostics[message.params.uri] or {}
@@ -124,7 +128,12 @@ end
 
 -- Why a read found nothing: time is up, or the server ended (how: its code and what it wrote to stderr).
 function Client:why()
-  if not self.ended then return "time is up" end
+  if not self.ended then
+    -- (a server that says nothing is stopped, to learn what it wrote)
+    self.child:kill("KILL")
+    local killed = self.child:wait(5)
+    return ("time is up, the server running; killed, its stderr being %q"):format(killed and killed.stderr or "?")
+  end
   local result = self.child:wait(5)
   if not result then return "the server ended" end
   return ("the server ended with code %s, signal %s, after %.1f s, its stderr being %q"):format(tostring(result.code),
@@ -169,6 +178,7 @@ function Client:ask(method, uri, line, character, extra, timeout)
 end
 
 function Client:notify(method, params)
+  if method == "exit" then self.exit_sent = true end
   self:send({ method = method, params = params or json.null })
 end
 
@@ -206,7 +216,7 @@ end
 
 -- initialize + initialized, with the editor's capabilities a common
 -- editor has.
-function Client:initialize()
+function Client:initialize(timeout)
   local response = self:request("initialize", {
     processId = json.null,
     rootUri = client.uri(self.dir),
@@ -220,7 +230,7 @@ function Client:initialize()
         synchronization = { didSave = true },
       },
     },
-  })
+  }, timeout)
   self:notify("initialized", {})
   return response
 end
@@ -236,7 +246,7 @@ end
 -- shutdown, exit, and the server's exit code (nil if it is still running
 -- after `timeout`).
 function Client:stop(timeout)
-  self:request("shutdown")
+  self:request("shutdown", nil, timeout)
   self:notify("exit")
   return self:finish(timeout)
 end

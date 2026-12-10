@@ -107,6 +107,15 @@ test("starts: a server alive at its first write ends with 1 when its input ends"
   end)
 end)
 
+test("cycles: a server started, initialized and stopped again and again always ends with 0", function()
+  for _ = 1, 12 do
+    with_server(HELLO, function(c)
+      c:initialize(20)
+      test.eq(c:stop(20), 0)
+    end)
+  end
+end)
+
 -- A project of several files: modules found as `luna run` finds them, from
 -- the entry's directory (src/) and its lib/, and @std by both names.
 local PROJECT = {

@@ -77,6 +77,7 @@ local function serve()
       early[#early + 1] = { body = body, message = message }
     end
   end
+  io.stderr:write("luna lsp: initialize read\n")
   local ws, ws_err, ws_code = workspace.load(workspace.folder(initialize.params))
   -- What was last said about Luna.toml: the same error is said once.
   local shown
@@ -87,6 +88,7 @@ local function serve()
   local server, err = luals.serve(luals.settings(home, ws.options), { locale = ws.options.locale })
   if not server then ui.fail("lsp", err, "E0002") end
   local child = server.child
+  io.stderr:write("luna lsp: LuaLS started\n")
   local through = proxy.new(ws)
 
   -- luna's own work for the editor (formatting, codestyle-check), in a
@@ -207,8 +209,9 @@ local function serve()
     named("HUP", signal("HUP")))
   if not ok then io.stderr:write("luna lsp: ", tostring(race_err), "\n") end
   if not exited then
+    local gone = not child:running() and child:wait(0)
     io.stderr:write("luna lsp: ended with no exit: ", tostring(first), " ended first; LuaLS ",
-      child:running() and "runs" or "had stopped", "\n")
+      gone and ("had stopped with " .. tostring(gone.code or gone.signal)) or "runs", "\n")
   end
   -- LuaLS ended first: the editor is told, so it can start the server again.
   if not exited and not child:running() then show(1, t("luna lsp: LuaLS stopped; restart the language server")) end
