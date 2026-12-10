@@ -679,3 +679,51 @@ other difference is fixed in luna. What was found:
   server request after `exit` to a server that had ended with 0 (the server was right), and LuaLS dying or hanging at its start on
   Windows when two LuaLS started together (bee.lua's channels meet in `<TEMP>\bee1.tmp`; each LuaLS now has a temporary directory of its
   own). The suite has two stress tests (`cycles`, `together`) that fail within a few runs without the fix.
+
+## Decisions of phase 6: Lucero, 0.2.0 (2026-12-10)
+
+Lucero is the beta with luna running on macOS and Windows, LuaLS included (the user's one condition). `release.yml` builds, packs and
+verifies every host; the release is published only when each verify job passes.
+
+1. **Assets.** Six archives and `SHA256SUMS`: `luna-0.2.0-linux-{amd64,arm64,rv64}.tar.gz`, `luna-0.2.0-macos-{arm64,amd64}.tar.gz` and
+   `luna-0.2.0-windows-amd64.zip` (one directory with `luna`/`luna.exe`, `lib/` and `LICENSE`). `scripts/ci/release_pack.sh <tree> <version>
+   <platform> <out>` packs all of them (zip `-9` for Windows, names sorted, one time, no extra attributes; reproducible). `sums` demands six lines.
+2. **The hosts' jobs.** `dist-host` (a matrix: `macos/arm64`, `macos/amd64`, `windows/amd64`, `timeout-minutes: 350`) takes the release's amd64
+   luna and the workspace as `dist` does, makes the lightweight tag, runs `luna task dist -- <target> --jobs 4` and packs. It restores the backend
+   objects by prefix with `actions/cache/restore` (the keys of `ci.yml`'s `dist-macos` and `dist-windows`, so a run on a branch is warm) and saves
+   none: a release never writes caches. A tag push cannot read a branch's caches, so it starts cold: from the earlier stages about 2.5 hours for
+   each macOS target and 2 h 40 for Windows at 4 cores (not measured by the release itself: every dry run so far was warm).
+3. **Verify per system, on clean runners.** Linux as before (amd64, arm64, rv64 under qemu) plus the website's `install.sh` on amd64 and arm64.
+   `verify-macos` (`macos-latest`, `macos-15-intel`) and `verify-windows` (`windows-latest`) run `scripts/ci/release_verify.sh` (checksum, unpack,
+   `luna version` exactly `luna 0.2.0 Lucero (<sha7>)`, an empty channel, `luna run`, `luna build` of a program that runs), the installer, then
+   put the archive's luna over the checkout and run the gating suites of `quick-macos`/`quick-windows`: `bridge` (with the Lua 5.1.5 download),
+   `lint fmt lsp doc`, `run test tools`, on macOS the five `@std` tests that start luna, on Windows `luna init` + `fmt --check`/`lint`/`doc`/`test`
+   in a project and the `deps` suite. `std-windows`' binaries are not repeated: they test @std, which the archive's luna is built from.
+4. **The installers are tested for real.** `scripts/ci/release_install.sh` and `release_install.ps1` fetch `install.sh`/`install.ps1` from
+   https://lunabox.netlify.app (lunabox.org is not attached yet; `LUNA_INSTALLER_URL` changes it), serve the assets from a local
+   `python3 -m http.server` as `LUNA_INSTALL_BASE` (`download/v0.2.0/` with the assets and `SHA256SUMS`, `latest/download/SHA256SUMS`) and install
+   into a temporary prefix twice: `--version 0.2.0` and the latest. On Windows each of Windows PowerShell 5.1 and PowerShell 7 runs the
+   documented script block form (`-Prefix`, `-Version`, `-NoPath`) and `irm | iex` (options in the environment, stdin empty). In every case
+   `luna version` is the release's and `luna run` works from another directory. Result: both installers work as published, unchanged.
+   Found on the way (the test's, not the website's): PowerShell 7's `PSModulePath` hides `Get-FileHash` from a child 5.1, so the test gives it its own.
+5. **Case-insensitive names.** The Linux targets in `lib/luna/targets/*-linux-musl/usr/include/linux/netfilter*/` have 8 pairs of names that differ
+   only in case per target (`xt_DSCP.h`/`xt_dscp.h`, 24 collisions in all). `unzip` stops to ask on them (the first verify-windows failure) and
+   PowerShell 7's `Expand-Archive` refuses an existing file; the Windows zip therefore keeps the last of each pair in byte order, which is what an
+   extraction in order leaves. The macOS tarball keeps both (tar overwrites silently). Stated in the notes as a limitation.
+6. **Notes.** `docs/releases/0.2.0.md`: what is new and the limitations per system, from the results above (Windows: no symbolic links or POSIX
+   modes, no USR1/USR2 nor catchable TERM, no descriptor passing so `http.server` workers do not run, no ConPTY, AF_UNIX streams only, a refused
+   loopback connect takes about 2 s, the bridge SDK spins without an engine sleep, LuaLS several times slower; macOS: `fs.watch` and LuaLS's
+   watcher poll, compiler-rt builtins only, no abstract sockets).
+
+### Results of the dry run (run 48519422215, 2026-12-10, commit 6015ff8, `v0.2.0-dryrun`: nothing published)
+
+- Green end to end. Three runs were needed: the first failed `verify windows-amd64` (the zip's case pairs) and `verify macos-amd64` (one bridge test,
+   `the SDK > handles: a sqlite connection...`, "the luna host did not answer"); the second failed the Windows installer test (the `PSModulePath`
+   above) and `verify macos-arm64` (the lsp test below).
+- Timings (all warm, objects restored from `pipeline`'s caches): plan 0.2, build 3 min, `dist` arm64 7 and rv64 7 min, `dist-host` macos/arm64 4,
+  macos/amd64 5, windows/amd64 8 min; verify: Linux 2 to 5 min per group (rv64 `fmt project` 16 min), macos-arm64 6, macos-amd64 17,
+  windows-amd64 20 min (PowerShell 5.1's `Expand-Archive` of the 248 MB zip is most of the installer step).
+- Assets (artifact sizes): linux-amd64 343 MB, linux-arm64 327 MB, linux-rv64 442 MB, macos-arm64 224 MB, macos-amd64 229 MB, windows-amd64 248 MB.
+- Two flakes of macOS seen in these runs, each passing on a rerun, to look at in the beta: the lsp test `a parse error is L1000; diagnostics follow
+  the text as it changes` (no diagnostics for the last change, on `macos-latest`; also in CI) and the bridge's sqlite handle test on `macos-15-intel`.
+  A failed verify job is re-run with `gh run rerun <id> --failed`.

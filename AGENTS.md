@@ -145,6 +145,13 @@ A release is a tag `v<version>` on a commit whose `ci` run is green. To cut one:
 5. A tag push cannot read the caches of a branch (`tree-…`, `backend-objects-…`): the amd64 build starts from
    the green run's artifacts and compiles luna again (about half an hour), the backends of arm64 and rv64 too.
 6. `scripts/seed.lock` records the release's asset URLs and sha256 (written after the release exists).
+7. Since Lucero (0.2.0) a release has six archives: `luna-<version>-linux-{amd64,arm64,rv64}.tar.gz`,
+   `luna-<version>-macos-{arm64,amd64}.tar.gz`, `luna-<version>-windows-amd64.zip`. `dist-host` cross-compiles the macOS and
+   Windows lunas (350 minutes each: cold, they take about 2.5 hours; a dry run on a branch restores the branch's objects and
+   takes minutes), `verify`, `verify-macos` and `verify-windows` check each system on a clean runner (the archive, the website's
+   installers against the assets through `LUNA_INSTALL_BASE`, the gating suites) and `publish` needs them all. A verify job
+   that fails on a known flake (macOS's lsp and bridge tests) is re-run with `gh run rerun <id> --failed`. The Windows zip
+   holds one of each pair of names that differ only in case (internals/specs/release-pipeline.md, phase 6).
 
 ---
 
