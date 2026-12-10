@@ -20,11 +20,14 @@ for entry in "$stage/$name"/*; do echo "release_pack: $(basename "$entry")"; don
 mtime="$(git log -1 --format=%cI)"
 case "$platform" in
     windows-*)
-        # (an archive without links, as checked: zip -9, names sorted, one time for every entry, no extra attributes)
+        # (an archive without links, as checked: zip -9, names sorted, one time for every entry, no extra attributes.
+        # The Linux targets' kernel headers have pairs of names that differ only in case (xt_DSCP.h and xt_dscp.h):
+        # a case-insensitive disk keeps one, and unzip, Expand-Archive and Explorer stop to ask about the other, so
+        # the archive holds only the one an extraction in byte order would leave, the last)
         command -v zip >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends zip; }
         find "$stage/$name" -exec touch -h -d "$mtime" {} +
         rm -f "$out/$name.zip"
-        (cd "$stage" && find "$name" | LC_ALL=C sort | TZ=UTC zip -X -9 -q "$out/$name.zip" -@)
+        (cd "$stage" && find "$name" | LC_ALL=C sort | awk '{ a[NR] = $0; last[tolower($0)] = NR } END { for (i = 1; i <= NR; i++) if (last[tolower(a[i])] == i) print a[i]; else print "release_pack: dropped " a[i] " (the same name in another case follows)" > "/dev/stderr" }' | TZ=UTC zip -X -9 -q "$out/$name.zip" -@)
         ls -l "$out/$name.zip"
         ;;
     *)
