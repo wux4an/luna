@@ -405,3 +405,37 @@ None. The user's answers of 2026-10-30 are below.
       workers of one `--check` share their parent's directory and start together; they have not been seen to collide.
     - `luna lsp` says why it ends on its own to stderr: the editor's input ended before `initialize`, LuaLS's output ended
       (with its exit code and the read's error). Evidence: 0 failures of 120 stress runs after the fix; before, 7, 4 and 7.
+18. **The macOS flake of the suite: a change LuaLS never diagnosed (2026-12-10).** On the macOS runners only, about one cycle in
+    fifty of `open (syntax error) → change (clean) → change (an unused local)` got no diagnostics for the last change, ever.
+    - **Where.** The test client records the conversation, `LUNA_LSP_TRACE=<file>` makes luna lsp write a line per message where it
+      moves it (read from the editor, written to LuaLS, read from LuaLS, written to the editor), and `LUNA_LUALS_LOG=<level>` gives
+      LuaLS a log level and `--rpclog` (every message it reads and writes); a timeout in the client prints all three. In the
+      failures (CI run 48638024696, both macOS runners, the sequence 200 times in one server) luna wrote the last change to LuaLS
+      (`>luals didChange v105`), LuaLS received and applied it (`rpc recieve`, then `clearNodeCache`) two milliseconds after it
+      published the empty list of the change before, and then said nothing. luna's proxy, the pipes and LuaLS's reader thread are
+      out of it.
+    - **Why (LuaLS 3.19.2, provider/diagnostic.lua).** A change starts a diagnosis of its document, a coroutine with the id
+      `diag:<uri>`; a newer change closes that id before it starts its own. But `clear`, which a diagnosis calls to publish an
+      empty list, also does `await.close('diag:<uri>')`. Called from inside a diagnosis it takes the id away from the running one
+      (v2's, publishing its empty list before its checks), which cannot be cancelled any more and goes on with its checks, each
+      reading the document's current text. v3 arrives, its diagnosis takes the id and waits 0.1 s. If v2's `unused-local` check
+      had run on v2's text, v2's other checks find nothing in v3's text, and v2's last `clear` closes v3's waiting diagnosis:
+      nothing is published, nothing is logged. On Linux v2's checks end before v3 makes the round trip; on the macOS runners they
+      overlap (the checks run in the order of their measured cost, so whether `unused-local` came first varies). Diagnoses with no
+      id at all (of a document being opened, of the workspace, an editor's pull) are never cancelled, and their last `clear`
+      erases what a newer change published; the trace also showed stale diagnoses publishing a newer text's results under an
+      older version.
+    - **Fix.** luna never edits LuaLS's files: its plugin applies `src/luals/fixes.lua` (installed beside it) to the modules LuaLS
+      loaded. A diagnosis holds `diag:<uri>` while it runs, so any newer change cancels it, and the `clear` it calls closes only
+      the diagnoses of that document that were waiting before it started (as LuaLS does: their text is older), never a newer one.
+      Outside a diagnosis `clear` is LuaLS's own. Applied once per process, in the server and in `--check`, and LuaLS's log says so
+      (`luna: fix stale_diagnosis applied`, or why not); a `fixes.lua` that cannot load never takes the plugin with it.
+    - **Guard.** tests/lsp/stale_diagnosis_test.lua runs tests/lsp/lib/stale_diagnosis.lua inside the installed LuaLS with its
+      timers held, which makes the interleaving on every machine: LuaLS alone loses the change (`lost`, checked, so the day a LuaLS
+      does not, the fix can go), with the fix it is diagnosed, and a real `luna lsp`'s LuaLS log names the fix. The reproduction
+      was found by widening the window in a scratch copy of LuaLS (a 10 ms sleep per check): on Linux v3 was then lost with the
+      same `clear` closing it.
+    - Found on the way: LuaLS's log moves from `service.log` to a per-workspace file once the editor names its folder (the
+      client reads both); the settings file now has a directory of its own (`<run>/settings/`), because LuaLS watches its
+      directory and its logs written there were a file event per line; the `debugger.lua` errors in the log are on every system
+      (LuaLS's optional debugger, not installed) and harmless.
