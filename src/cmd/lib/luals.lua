@@ -638,10 +638,12 @@ function luals.serve(settings, opts)
     -- .luarc.json): LuaLS would ask the editor to trust it, every session.
     "--trust_all_plugins=true" }
   -- LUNA_LUALS_LOG: the level of LuaLS's own logs (`<run>/*.log`), to see what it did (the tests of luna lsp
-  -- ask for debug: its file events and what it published).
+  -- ask for debug: its file events, what it published). At debug and trace it also logs every message it reads and
+  -- writes (`--rpclog`), so a log tells a message LuaLS never had from one it had and did not answer.
   local level = os.getenv("LUNA_LUALS_LOG")
   if level == "trace" or level == "debug" or level == "info" or level == "warn" or level == "error" then
     argv[#argv + 1] = "--loglevel=" .. level
+    if level == "trace" or level == "debug" then argv[#argv + 1] = "--rpclog=true" end
   end
   local child, spawn_err = process.spawn(argv,
     { stdin = "pipe", stdout = "pipe", stderr = "null", env = own_temp(run) })
