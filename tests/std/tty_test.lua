@@ -172,13 +172,21 @@ print(table.concat(keys, " "))
 
   test("read_key joins a sequence that a read cut", function()
     local source = [[
+local time = require("@std.time")
+local gaps = {}
 local keys = tty.raw(function()
     io.write("\1"); io.stdout:flush()
-    local keys = {}
-    for i = 1, 5 do keys[i] = assert(tty.read_key({timeout = 10})) end
+    local keys, last = {}, time.monotonic()
+    for i = 1, 5 do
+      keys[i] = assert(tty.read_key({timeout = 10}))
+      local now = time.monotonic()
+      gaps[i] = ("%.0f"):format((now - last) * 1000)
+      last = now
+    end
     return keys
 end)
 print(table.concat(keys, " "))
+print("gaps in ms: " .. table.concat(gaps, " "))
 ]]
     -- "ESC [" then "D", "ESC" then "O" then "A", "ESC [ 1 ; 5" then "C", "ESC" then "[" then "C", and a letter.
     local script = dir .. "/split.lua"
@@ -187,7 +195,9 @@ print(table.concat(keys, " "))
       { helper, "100", "30", "\27[|D\27|OA\27[1;5|C|\27|[|C|x", "0", LUNA, "run", script },
       { timeout = 60, env = { TERM = "xterm", PTY_PAUSE_MS = "5" } }))
     local output = result.stdout:match("^(.*)\n%-%-\n")
-    test.eq((output:gsub("\r\n", "\n")), "left up ctrl+right right x\n")
+    local keys, gaps = output:gsub("\r\n", "\n"):match("^([^\n]*\n)(.*)$")
+    -- (the gaps between the reads say whether a piece came late: a terminal that delays its input fails this test)
+    test.eq(keys, "left up ctrl+right right x\n", gaps)
   end)
 
   test("a lone Escape is still a key", function()
