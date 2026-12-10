@@ -28,6 +28,13 @@ local function show(kind, message)
 end
 
 local function serve()
+  -- TEMPORARY (lsp flake hunt): every exit says where it came from.
+  local real_exit = os.exit
+  os.exit = function(code)
+    io.stderr:write("luna lsp: exit(", tostring(code), ") ", (debug.traceback("", 2):gsub("\n", " | ")), "\n")
+    real_exit(code)
+  end
+  io.stderr:write("luna lsp: started\n")
   local async = require("@std.async")
   local native = require("luna.cmd.native")
   local proxy = require("luna.cmd.lsp.proxy")
@@ -60,7 +67,10 @@ local function serve()
   local early, initialize = {}, nil
   while not initialize do
     local messages = next_messages()
-    if not messages then os.exit(1) end
+    if not messages then
+      io.stderr:write("luna lsp: the editor's input ended before initialize\n")
+      os.exit(1)
+    end
     for _, body in ipairs(messages) do
       local message = json.decode(body)
       if type(message) == "table" and message.method == "initialize" then initialize = message end

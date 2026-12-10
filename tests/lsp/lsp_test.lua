@@ -91,6 +91,22 @@ test("exit without shutdown, or stdin closed, ends it with 1", function()
   end)
 end)
 
+-- A server that dies at its start, with code 0 and nothing said, made the first write of a test fail on Windows
+-- (internals/specs/release-pipeline.md, phase 5b, stage 5): many starts in a row, each written to and ended by its
+-- input's end, which a server that is not there anymore cannot do.
+test("starts: a server alive at its first write ends with 1 when its input ends", function()
+  client.project({ ["Luna.toml"] = '[package]\nname = "app"\nversion = "0.1.0"\n' }, function(dir)
+    local cache = assert(fs.realpath(assert(fs.temp_dir())))
+    for _ = 1, 40 do
+      local c = client.start(dir, cache)
+      c:send({ method = "$/ping" })
+      c.child:close_stdin()
+      test.eq(c:finish(), 1)
+    end
+    fs.remove(cache, { recursive = true })
+  end)
+end)
+
 -- A project of several files: modules found as `luna run` finds them, from
 -- the entry's directory (src/) and its lib/, and @std by both names.
 local PROJECT = {

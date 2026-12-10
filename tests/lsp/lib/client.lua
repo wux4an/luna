@@ -40,7 +40,7 @@ function client.start(dir, cache)
     clear_env = true,
     stdin = "pipe",
     stdout = "pipe",
-    stderr = "inherit", -- (what luna lsp says when it ends on its own shows in the suite's log)
+    stderr = "capture", -- (what luna lsp says when it ends on its own comes with a failure's message)
   }))
   return setmetatable({
     child = child,
@@ -63,10 +63,11 @@ function Client:send(message)
     local result = self.child:wait(5)
     -- (and what it had written: a server that ends at once with code 0 may have said why on stdout)
     local said = self.child:read(400, 0.2)
-    error(("%s (%s): the server %s%s"):format(tostring(message), tostring(code),
+    error(("%s (%s): the server %s%s%s"):format(tostring(message), tostring(code),
       result and ("ended with code %s, signal %s, after %.1f s"):format(tostring(result.code), tostring(result.signal),
         result.duration) or "is still running",
-      said and said ~= "" and (", having written %q"):format(said) or ", having written nothing"), 0)
+      said and said ~= "" and (", having written %q"):format(said) or ", having written nothing",
+      result and result.stderr ~= "" and (", its stderr being %q"):format(result.stderr) or ""), 0)
   end
 end
 
