@@ -64,15 +64,17 @@ try {
 
     $base = "http://127.0.0.1:$port"
     foreach ($shell in 'powershell', 'pwsh') {
+        # (PowerShell 7's PSModulePath, inherited, hides the modules of Windows PowerShell 5.1: it gets its own)
+        $modules = if ($shell -eq 'powershell') { "$env:USERPROFILE\Documents\WindowsPowerShell\Modules;$env:ProgramFiles\WindowsPowerShell\Modules;$env:SystemRoot\system32\WindowsPowerShell\v1.0\Modules" } else { $env:PSModulePath }
         # the documented form with options: a script block (the failure of the installer is a code, not an exception)
         $p1 = Join-Path $Work "prefix-$shell-block"
         $cmd1 = "`$global:LASTEXITCODE = 0; & ([scriptblock]::Create((irm '$url'))) -Prefix '$p1' -Version '$Version' -NoPath; exit `$global:LASTEXITCODE"
-        Invoke-Case $shell 'block' $cmd1 @{ LUNA_INSTALL_BASE = $base }
+        Invoke-Case $shell 'block' $cmd1 @{ LUNA_INSTALL_BASE = $base; PSModulePath = $modules }
         Assert-Luna $p1
         # the documented one-liner, options in the environment, the latest release
         $p2 = Join-Path $Work "prefix-$shell-iex"
         $cmd2 = "`$global:LASTEXITCODE = 0; irm '$url' | iex; exit `$global:LASTEXITCODE"
-        Invoke-Case $shell 'iex' $cmd2 @{ LUNA_INSTALL_BASE = $base; LUNA_HOME = $p2; LUNA_VERSION = '' }
+        Invoke-Case $shell 'iex' $cmd2 @{ LUNA_INSTALL_BASE = $base; LUNA_HOME = $p2; LUNA_VERSION = ''; PSModulePath = $modules }
         Assert-Luna $p2
     }
     Write-Host 'release_install: install.ps1 ok'
