@@ -196,7 +196,14 @@ function Client:why()
     local said = ("time is up; the messages, in seconds since the server started:\n%s"):format(
       table.concat(self.history, "\n"))
     local traced = self.cache and fs.read(self.cache .. "/lsp-trace.log")
-    if traced then said = ("%s\nluna lsp's trace (LUNA_LSP_TRACE):\n%s"):format(said, traced:sub(-8000)) end
+    if traced then
+      -- (without progress and the byte counts of reads: the messages about documents are what is looked for)
+      local kept = {}
+      for line in traced:gmatch("[^\n]+") do
+        if not line:find("$/progress", 1, true) and not line:find(" read ", 1, true) then kept[#kept + 1] = line end
+      end
+      said = ("%s\nluna lsp's trace (LUNA_LSP_TRACE):\n%s"):format(said, table.concat(kept, "\n"):sub(-8000))
+    end
     return log ~= "" and ("%s\nthe end of LuaLS's logs:\n%s"):format(said, log) or said
   end
   local result = self.child:wait(5)
