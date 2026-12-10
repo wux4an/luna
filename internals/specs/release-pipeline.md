@@ -653,4 +653,23 @@ other difference is fixed in luna. What was found:
     is taken at once; the reset of a write to a closed connection; a named pipe joins two ends; NTFS is case-insensitive. macOS: no
     `/proc`; `lo0`; abstract sockets; a closed listener answers reset; a sealed root; a case-insensitive volume; `fs.watch` polls; and the
     binary tests that start luna (they run under `luna test` where the five above do).
+11. **The terminal tests on macOS** (found by running `tty_test` and `color_test` on the real luna there). The pty helper declares
+    `openpty` itself (luna's macOS headers have no `<util.h>`), reaps the command after the master's read ends (macOS ends that read
+    first, so the status was never collected: "exit:0" for a program killed by a signal) and asks the master for the terminal's settings
+    once the slave is revoked. One test stays skipped there with its measurement: a second write to the master reaches the program 33
+    to 47 ms after the first (they are written 5 ms apart), and `read_key` waits 30 ms for the rest of a sequence. The test prints the
+    gaps of its reads, so a change shows in its message.
+
+### Results of the fifth stage of 5b
+
+- Run 48444002871 of `ci` on `pipeline` (the commit "test(std,macos): the cut-sequence test is skipped on macOS...") is green on
+  Linux (amd64, arm64, rv64), macOS (arm64, amd64) and Windows, with `tests/std/skips.txt` cleaned: no "differs on ..." line and no
+  "(to look at)" or "(to fix)" line is left; every line names a concept the system lacks or a measurement.
+- Windows `quick-windows`' lsp suite has a rare failure that is not new: a `luna lsp` that ends with code 0 and nothing written within
+  0.3 s of its start (4 of 8 recent runs, in a different test each time; the client's message now says what the server wrote). It
+  passes on a rerun of the job (`gh run rerun --failed`). Its cause is still unknown; it is the first thing to look at in the beta.
+- The five test files that were skipped on both systems run: Windows in `std-windows` (with the Windows luna), macOS through `luna test`
+  in `quick-macos`.
+- `release.yml` (phase 6) needs nothing new beyond stage 4's list, except that the macOS `verify` job should run the same
+  `luna test tests/std/{color,log,process,signal,tty}_test.lua` step as `quick-macos`.
 
