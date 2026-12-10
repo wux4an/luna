@@ -20,6 +20,9 @@ local bundle = "lib/luna/host/" .. triple
 local cross = triple ~= host
 local macos = triple:find("%-apple%-darwin$") ~= nil
 local windows = triple:find("%-windows%-gnu$") ~= nil
+-- the system of the target, as `luna build` names it: it selects the per-system files of @std's modules
+-- (internals/specs/native-per-os.md)
+local system = windows and "windows" or macos and "macos" or "linux"
 -- (Windows has no POSIX layer for Lua's libraries: the programs luna builds for it are compiled the same way)
 local lua_defines = windows and {} or { "LUA_USE_POSIX" }
 
@@ -125,7 +128,7 @@ if have_backend then
   -- every @std module's C: its own files and the third-party code of deps/<lib>/ (with -w)
   for _, dir in ipairs(sorted(fs.glob("src/std/*"))) do
     if fs.is_dir(dir) then
-      for _, group in ipairs(std_conf.groups(dir, api)) do
+      for _, group in ipairs(std_conf.groups(dir, api, system)) do
         cc(group.files, {
           includes = with_base(group.includes),
           defines = { unpack(lua_defines), unpack(group.defines) },
