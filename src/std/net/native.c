@@ -33,6 +33,7 @@
 #include "std/errors.h"
 #include "std/os.h"
 #include "std/std.h"
+#include "interfaces.h"
 
 #include "lauxlib.h"
 #include "lua.h"
@@ -1650,154 +1651,6 @@ static int c_getcwd(lua_State *L) {
 #endif
 }
 
-#ifndef _WIN32
-/* The number of leading one bits of a netmask. */
-static int prefix_of(const unsigned char *mask, size_t size) {
-    int bits = 0;
-    for (size_t i = 0; i < size; ++i) {
-        for (int b = 7; b >= 0 && (mask[i] >> b) & 1; --b)
-            ++bits;
-        if (mask[i] != 0xff)
-            break;
-    }
-    return bits;
-}
-#endif
-
-#ifdef _WIN32
-/* interfaces() on Windows: GetAdaptersAddresses; the name is the one if_nametoindex takes back. */
-static int c_interfaces(lua_State *L) {
-    ULONG size = 32768;
-    IP_ADAPTER_ADDRESSES *list = NULL;
-    ULONG status = ERROR_BUFFER_OVERFLOW;
-    for (int tries = 0; tries < 4 && status == ERROR_BUFFER_OVERFLOW; ++tries) {
-        free(list);
-        list = (IP_ADAPTER_ADDRESSES *)malloc(size);
-        if (!list)
-            return luaL_error(L, "net.interfaces: out of memory");
-        status = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
-                                      NULL, list, &size);
-    }
-    if (status != NO_ERROR) {
-        free(list);
-        return fail(L, EIO);
-    }
-    lua_newtable(L);
-    int count = 0;
-    for (IP_ADAPTER_ADDRESSES *a = list; a; a = a->Next) {
-        char name[IF_NAMESIZE + 1];
-        if (!if_indextoname(a->IfIndex ? a->IfIndex : a->Ipv6IfIndex, name))
-            snprintf(name, sizeof name, "%lu", (unsigned long)a->IfIndex);
-        lua_createtable(L, 0, 4);
-        lua_pushstring(L, name);
-        lua_setfield(L, -2, "name");
-        lua_pushboolean(L, a->OperStatus == IfOperStatusUp);
-        lua_setfield(L, -2, "up");
-        lua_pushboolean(L, a->IfType == IF_TYPE_SOFTWARE_LOOPBACK);
-        lua_setfield(L, -2, "loopback");
-        lua_newtable(L);
-        int n = 0;
-        for (IP_ADAPTER_UNICAST_ADDRESS *u = a->FirstUnicastAddress; u; u = u->Next) {
-            const struct sockaddr *sa = u->Address.lpSockaddr;
-            if (!sa || (sa->sa_family != AF_INET && sa->sa_family != AF_INET6))
-                continue;
-            lua_createtable(L, 2, 0);
-            if (sa->sa_family == AF_INET)
-                lua_pushlstring(L, (const char *)&((const struct sockaddr_in *)sa)->sin_addr, 4);
-            else
-                lua_pushlstring(L, (const char *)&((const struct sockaddr_in6 *)sa)->sin6_addr, 16);
-            lua_rawseti(L, -2, 1);
-            lua_pushinteger(L, u->OnLinkPrefixLength);
-            lua_rawseti(L, -2, 2);
-            lua_rawseti(L, -2, ++n);
-        }
-        lua_setfield(L, -2, "addresses");
-        lua_rawseti(L, -2, ++count);
-    }
-    free(list);
-    return 1;
-}
-#else
-/* interfaces() -> {{name, up, loopback, addresses = {{bytes, prefix}, ...}}, ...}
- * | nil, reason, code (getifaddrs; one entry per interface, in its order). */
-#define IFADDRS_TYPE "std.net.ifaddrs"
-
-static int ifaddrs_gc(lua_State *L) {
-    struct ifaddrs **list = (struct ifaddrs **)luaL_checkudata(L, 1, IFADDRS_TYPE);
-    if (*list) {
-        freeifaddrs(*list);
-        *list = NULL;
-    }
-    return 0;
-}
-
-static int c_interfaces(lua_State *L) {
-    /* The list is held by a userdata that frees it when collected: a Lua
-     * allocation that fails below cannot leak it. */
-    struct ifaddrs **guard = (struct ifaddrs **)lua_newuserdata(L, sizeof *guard);
-    *guard = NULL;
-    luaL_getmetatable(L, IFADDRS_TYPE);
-    lua_setmetatable(L, -2);
-    struct ifaddrs *list;
-    if (getifaddrs(&list) != 0)
-        return fail(L, errno);
-    *guard = list;
-    lua_newtable(L);
-    int count = 0;
-    for (struct ifaddrs *ifa = list; ifa; ifa = ifa->ifa_next) {
-        /* The interface's entry: found by name, or a new one. */
-        int at = 0;
-        for (int i = 1; i <= count && !at; ++i) {
-            lua_rawgeti(L, -1, i);
-            lua_getfield(L, -1, "name");
-            if (strcmp(lua_tostring(L, -1), ifa->ifa_name) == 0)
-                at = i;
-            lua_pop(L, 2);
-        }
-        if (!at) {
-            at = ++count;
-            lua_createtable(L, 0, 4);
-            lua_pushstring(L, ifa->ifa_name);
-            lua_setfield(L, -2, "name");
-            lua_pushboolean(L, (ifa->ifa_flags & IFF_UP) != 0);
-            lua_setfield(L, -2, "up");
-            lua_pushboolean(L, (ifa->ifa_flags & IFF_LOOPBACK) != 0);
-            lua_setfield(L, -2, "loopback");
-            lua_newtable(L);
-            lua_setfield(L, -2, "addresses");
-            lua_rawseti(L, -2, at);
-        }
-        if (!ifa->ifa_addr || (ifa->ifa_addr->sa_family != AF_INET && ifa->ifa_addr->sa_family != AF_INET6))
-            continue;
-        const void *bytes, *mask = NULL;
-        size_t size;
-        if (ifa->ifa_addr->sa_family == AF_INET) {
-            bytes = &((struct sockaddr_in *)ifa->ifa_addr)->sin_addr;
-            if (ifa->ifa_netmask)
-                mask = &((struct sockaddr_in *)ifa->ifa_netmask)->sin_addr;
-            size = 4;
-        } else {
-            bytes = &((struct sockaddr_in6 *)ifa->ifa_addr)->sin6_addr;
-            if (ifa->ifa_netmask)
-                mask = &((struct sockaddr_in6 *)ifa->ifa_netmask)->sin6_addr;
-            size = 16;
-        }
-        lua_rawgeti(L, -1, at);
-        lua_getfield(L, -1, "addresses");
-        lua_createtable(L, 2, 0);
-        lua_pushlstring(L, (const char *)bytes, size);
-        lua_rawseti(L, -2, 1);
-        lua_pushinteger(L, mask ? prefix_of((const unsigned char *)mask, size) : (int)size * 8);
-        lua_rawseti(L, -2, 2);
-        lua_rawseti(L, -2, (int)lua_objlen(L, -2) + 1);
-        lua_pop(L, 2);
-    }
-    freeifaddrs(list);
-    *guard = NULL;
-    return 1;
-}
-
-#endif
 
 /* now() -> seconds of the monotonic clock */
 static int c_now(lua_State *L) {
@@ -1832,12 +1685,7 @@ int luaopen_std_net_native(lua_State *L) {
     lua_setfield(L, -2, "__index");
     lua_pop(L, 1);
     register_socket_type(L);
-#ifndef _WIN32
-    luaL_newmetatable(L, IFADDRS_TYPE);
-    lua_pushcfunction(L, ifaddrs_gc);
-    lua_setfield(L, -2, "__gc");
-    lua_pop(L, 1);
-#endif
+    luna_net_interfaces_register(L);
 
     static const luaL_Reg functions[] = {
         {"pton", c_pton},
@@ -1853,7 +1701,7 @@ int luaopen_std_net_native(lua_State *L) {
         {"unlink_socket", c_unlink_socket},
         {"chmod_socket", c_chmod_socket},
         {"getcwd", c_getcwd},
-        {"interfaces", c_interfaces},
+        {"interfaces", luna_net_interfaces},
         {NULL, NULL},
     };
     lua_newtable(L);

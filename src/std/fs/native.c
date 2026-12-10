@@ -21,6 +21,7 @@
 #include "std/os.h"
 #include "std/winposix.h"
 #include "std/std.h"
+#include "core.h"
 
 #include "lauxlib.h"
 
@@ -37,9 +38,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __linux__
-#include <sys/inotify.h>
-#endif
 #include <stdint.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -350,167 +348,6 @@ static int core_mkdir(lua_State *L) {
     return 1;
 }
 
-#ifndef _WIN32 /* the POSIX FIFOs; Windows has its own in win32pipe.c */
-/* --- Named pipes -------------------------------------------------------------------- */
-
-/* A FIFO opened for reading and writing without blocking: Linux never blocks the open of
- * a FIFO read-write, the reader never sees the end of the file, and a read or a write that
- * would wait answers at once. @std.async waits on its descriptor. */
-#define FIFO_TYPE "std.fs.fifo"
-
-typedef struct {
-    int fd; /* -1 once closed */
-    char *path;
-} Fifo;
-
-static Fifo *check_fifo(lua_State *L) {
-    Fifo *fifo = (Fifo *)luaL_checkudata(L, 1, FIFO_TYPE);
-    if (fifo->fd < 0)
-        luaL_error(L, "attempt to use a closed fifo (%s)", fifo->path);
-    return fifo;
-}
-
-/* mkfifo(path, mode, func) -> true | nil, message, code */
-static int core_mkfifo(lua_State *L) {
-    const char *path = luaL_checkstring(L, 1);
-    int mode = opt_mode(L, 2);
-    const char *func = luaL_checkstring(L, 3);
-    if (mkfifo(path, (mode_t)(mode < 0 ? 0600 : mode)) != 0)
-        return luna_std_fail_errno(L, func, path, errno);
-    if (mode >= 0 && chmod(path, (mode_t)mode) != 0)
-        return luna_std_fail_errno(L, func, path, errno);
-    lua_pushboolean(L, 1);
-    return 1;
-}
-
-/* fifo_open(path, func) -> fifo | nil, message, code */
-static int core_fifo_open(lua_State *L) {
-    const char *path = luaL_checkstring(L, 1);
-    const char *func = luaL_checkstring(L, 2);
-    int fd = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
-    if (fd < 0)
-        return luna_std_fail_errno(L, func, path, errno);
-    struct stat info;
-    if (fstat(fd, &info) != 0) {
-        int err = errno;
-        close(fd);
-        return luna_std_fail_errno(L, func, path, err);
-    }
-    if (!S_ISFIFO(info.st_mode)) {
-        close(fd);
-        return luna_std_fail(L, func, "invalid", "%s: not a named pipe", path);
-    }
-    Fifo *fifo = (Fifo *)lua_newuserdata(L, sizeof(Fifo));
-    fifo->fd = fd;
-    fifo->path = strdup(path);
-    if (!fifo->path) {
-        close(fd);
-        return luaL_error(L, "out of memory");
-    }
-    luaL_getmetatable(L, FIFO_TYPE);
-    lua_setmetatable(L, -2);
-    return 1;
-}
-
-/* fifo:read(n) -> up to n bytes, "" when nothing is there now | nil, message, code */
-static int fifo_read(lua_State *L) {
-    Fifo *fifo = check_fifo(L);
-    lua_Integer n = luaL_checkinteger(L, 2);
-    luaL_argcheck(L, n > 0, 2, "must be greater than 0");
-    if (n > 1 << 20)
-        n = 1 << 20;
-    char *buffer = (char *)malloc((size_t)n);
-    if (!buffer)
-        return luaL_error(L, "out of memory");
-    ssize_t got;
-    do {
-        got = read(fifo->fd, buffer, (size_t)n);
-    } while (got < 0 && errno == EINTR);
-    if (got < 0) {
-        int err = errno;
-        free(buffer);
-        if (err == EAGAIN || err == EWOULDBLOCK) {
-            lua_pushliteral(L, "");
-            return 1;
-        }
-        return luna_std_fail_errno(L, "fifo:read", fifo->path, err);
-    }
-    lua_pushlstring(L, buffer, (size_t)got);
-    free(buffer);
-    return 1;
-}
-
-/* fifo:write(data) -> bytes written (0 when the pipe is full) | nil, message, code */
-static int fifo_write(lua_State *L) {
-    Fifo *fifo = check_fifo(L);
-    size_t size;
-    const char *data = luaL_checklstring(L, 2, &size);
-    if (size == 0) {
-        lua_pushinteger(L, 0);
-        return 1;
-    }
-    ssize_t put;
-    do {
-        put = write(fifo->fd, data, size);
-    } while (put < 0 && errno == EINTR);
-    if (put < 0) {
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            lua_pushinteger(L, 0);
-            return 1;
-        }
-        return luna_std_fail_errno(L, "fifo:write", fifo->path, errno);
-    }
-    lua_pushinteger(L, (lua_Integer)put);
-    return 1;
-}
-
-static int fifo_fd(lua_State *L) {
-    lua_pushinteger(L, check_fifo(L)->fd);
-    return 1;
-}
-
-/* fifo:gone() -> false: only Windows' pipes know that the other end broke (win32pipe.c); here the bridge names
- * its clients' processes instead. */
-static int fifo_gone(lua_State *L) {
-    (void)check_fifo(L);
-    lua_pushboolean(L, 0);
-    return 1;
-}
-
-static int fifo_close(lua_State *L) {
-    Fifo *fifo = (Fifo *)luaL_checkudata(L, 1, FIFO_TYPE);
-    if (fifo->fd >= 0) {
-        close(fifo->fd);
-        fifo->fd = -1;
-    }
-    lua_pushboolean(L, 1);
-    return 1;
-}
-
-static int fifo_gc(lua_State *L) {
-    Fifo *fifo = (Fifo *)luaL_checkudata(L, 1, FIFO_TYPE);
-    if (fifo->fd >= 0)
-        close(fifo->fd);
-    fifo->fd = -1;
-    free(fifo->path);
-    fifo->path = NULL;
-    return 0;
-}
-
-static void register_fifo_type(lua_State *L) {
-    static const luaL_Reg methods[] = {
-        {"close", fifo_close}, {"fd", fifo_fd}, {"gone", fifo_gone}, {"read", fifo_read}, {"write", fifo_write},
-        {NULL, NULL},
-    };
-    luaL_newmetatable(L, FIFO_TYPE);
-    lua_newtable(L);
-    luaL_register(L, NULL, methods);
-    lua_setfield(L, -2, "__index");
-    lua_pushcfunction(L, fifo_gc);
-    lua_setfield(L, -2, "__gc");
-    lua_pop(L, 1);
-}
-#endif /* !_WIN32: the POSIX FIFOs (win32pipe.c on Windows) */
 
 /* --- Metadata --------------------------------------------------------------------- */
 
@@ -664,19 +501,13 @@ static int core_list(lua_State *L) {
     return 1;
 }
 
-#ifdef _WIN32
-int luna_fs_win32_unpin(const char *path); /* win32pipe.c */
-#endif
-
 /* remove(path, func) -> true | nil, message, code: a file, a link or an
  * empty directory. */
 static int core_remove(lua_State *L) {
     const char *path = luaL_checkstring(L, 1);
     const char *func = luaL_checkstring(L, 2);
     struct stat info;
-#ifdef _WIN32
-    luna_fs_win32_unpin(path); /* (a FIFO: its pipe is let go, and its marker file is removed below) */
-#endif
+    luna_fs_fifo_unpin(path); /* (Windows: a FIFO's pipe is let go, and its marker file is removed below) */
     if (lstat(path, &info) != 0)
         return luna_std_fail_errno(L, func, path, errno);
 #ifdef _WIN32
@@ -1423,342 +1254,6 @@ static int core_pause(lua_State *L) {
     return 0;
 }
 
-#if defined(_WIN32)
-/* ReadDirectoryChangesW, for fs.watch: one overlapped read per watched directory, all signalling one event that
- * @std.async can wait on (`fd`). Like inotify here it is only a wake-up: fs.lua rescans what it watches. */
-#define NOTIFY_TYPE "std.fs.notify"
-#define WATCH_BYTES 65536
-#define WATCH_FILTER                                                                                             \
-    (FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_ATTRIBUTES |               \
-     FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_CREATION)
-
-typedef struct {
-    HANDLE dir;
-    OVERLAPPED overlapped;
-    DWORD *buffer;
-    int id;
-    int armed; /* a read is pending (or completed and not yet taken) */
-} Watch;
-
-typedef struct {
-    HANDLE event; /* NULL once closed */
-    Watch **watches;
-    int count;
-    int capacity;
-    int next;
-} Notify;
-
-static Notify *check_notify(lua_State *L) {
-    Notify *n = (Notify *)luaL_checkudata(L, 1, NOTIFY_TYPE);
-    if (!n->event)
-        luaL_error(L, "attempt to use a closed watcher");
-    return n;
-}
-
-static int watch_arm(Notify *n, Watch *w) {
-    memset(&w->overlapped, 0, sizeof w->overlapped);
-    w->overlapped.hEvent = n->event;
-    w->armed = ReadDirectoryChangesW(w->dir, w->buffer, WATCH_BYTES, FALSE, WATCH_FILTER, NULL, &w->overlapped, NULL);
-    return w->armed;
-}
-
-/* Cancels the pending read and waits until the system is done with the buffer (a shared event cannot be waited on for
- * that: another watch may have set it), then frees everything. A read that never completes keeps its buffer. */
-static void watch_free(Watch *w) {
-    int released = 1;
-    if (w->armed) {
-        CancelIoEx(w->dir, &w->overlapped);
-        for (int tries = 0; !HasOverlappedIoCompleted(&w->overlapped); ++tries) {
-            if (tries > 2000) {
-                released = 0;
-                break;
-            }
-            Sleep(1);
-        }
-    }
-    CloseHandle(w->dir);
-    if (released)
-        free(w->buffer);
-    free(w);
-}
-
-/* notify() -> handle | nil, message, code */
-static int core_notify(lua_State *L) {
-    HANDLE event = CreateEventW(NULL, TRUE, FALSE, NULL);
-    if (!event)
-        return luna_std_fail_errno(L, "fs.watch", "ReadDirectoryChangesW", ENOMEM);
-    Notify *n = (Notify *)lua_newuserdata(L, sizeof(Notify));
-    memset(n, 0, sizeof *n);
-    n->event = event;
-    n->next = 1;
-    luaL_getmetatable(L, NOTIFY_TYPE);
-    lua_setmetatable(L, -2);
-    return 1;
-}
-
-/* handle:add(dir) -> watch id | nil, message, code */
-static int notify_add(lua_State *L) {
-    Notify *n = check_notify(L);
-    const char *dir = luaL_checkstring(L, 2);
-    wchar_t *wide = luna_widen(dir);
-    if (!wide)
-        return luna_std_fail_errno(L, "fs.watch", dir, errno);
-    DWORD attributes = GetFileAttributesW(wide);
-    if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
-        free(wide);
-        return luna_std_fail_errno(L, "fs.watch", dir, ENOTDIR);
-    }
-    HANDLE handle = CreateFileW(wide, FILE_LIST_DIRECTORY, LUNA_WINFS_SHARE, NULL, OPEN_EXISTING,
-                                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, NULL);
-    if (handle == INVALID_HANDLE_VALUE) {
-        int err = luna_winfs_errno(GetLastError(), wide);
-        free(wide);
-        return luna_std_fail_errno(L, "fs.watch", dir, err);
-    }
-    free(wide);
-    Watch *w = (Watch *)calloc(1, sizeof *w);
-    if (w)
-        w->buffer = (DWORD *)malloc(WATCH_BYTES);
-    if (n->count == n->capacity && w) {
-        int grown = n->capacity ? n->capacity * 2 : 8;
-        Watch **bigger = (Watch **)realloc(n->watches, (size_t)grown * sizeof(Watch *));
-        if (bigger) {
-            n->watches = bigger;
-            n->capacity = grown;
-        } else {
-            free(w->buffer);
-            free(w);
-            w = NULL;
-        }
-    }
-    if (!w || !w->buffer) {
-        CloseHandle(handle);
-        return luna_std_fail_errno(L, "fs.watch", dir, ENOMEM);
-    }
-    w->dir = handle;
-    w->id = n->next++;
-    if (!watch_arm(n, w)) {
-        int err = luna_winfs_errno(GetLastError(), NULL);
-        CloseHandle(handle);
-        free(w->buffer);
-        free(w);
-        return luna_std_fail_errno(L, "fs.watch", dir, err);
-    }
-    n->watches[n->count++] = w;
-    lua_pushinteger(L, w->id);
-    return 1;
-}
-
-/* handle:rm(wd): a watch that is already gone is fine */
-static int notify_rm(lua_State *L) {
-    Notify *n = check_notify(L);
-    int id = (int)luaL_checkinteger(L, 2);
-    for (int i = 0; i < n->count; ++i) {
-        if (n->watches[i]->id == id) {
-            watch_free(n->watches[i]);
-            n->watches[i] = n->watches[--n->count];
-            break;
-        }
-    }
-    return 0;
-}
-
-/* Takes what completed and reads again; 1 if there was any. A directory that was removed or renamed completes with an
- * error and stays unarmed: the rescan finds it gone. */
-static int notify_service(Notify *n) {
-    int any = 0;
-    for (int i = 0; i < n->count; ++i) {
-        Watch *w = n->watches[i];
-        if (!w->armed || !HasOverlappedIoCompleted(&w->overlapped))
-            continue;
-        DWORD bytes;
-        BOOL ok = GetOverlappedResult(w->dir, &w->overlapped, &bytes, FALSE);
-        any = 1;
-        w->armed = 0;
-        if (ok)
-            watch_arm(n, w);
-    }
-    return any;
-}
-
-/* handle:wait(seconds|nil) -> true when events arrived, false on timeout */
-static int notify_wait(lua_State *L) {
-    Notify *n = check_notify(L);
-    DWORD ms = INFINITE;
-    if (!lua_isnoneornil(L, 2)) {
-        double seconds = luaL_checknumber(L, 2);
-        ms = seconds <= 0 ? 0 : seconds > 86400 ? 86400000 : (DWORD)(seconds * 1000 + 0.999);
-    }
-    ResetEvent(n->event);
-    if (notify_service(n)) {
-        lua_pushboolean(L, 1);
-        return 1;
-    }
-    if (WaitForSingleObject(n->event, ms) == WAIT_OBJECT_0) {
-        ResetEvent(n->event);
-        lua_pushboolean(L, notify_service(n));
-        return 1;
-    }
-    lua_pushboolean(L, 0);
-    return 1;
-}
-
-/* handle:fd() -> the event's handle (for @std.async to wait on) */
-static int notify_fd(lua_State *L) {
-    lua_pushinteger(L, (lua_Integer)(intptr_t)check_notify(L)->event);
-    return 1;
-}
-
-static int notify_close(lua_State *L) {
-    Notify *n = (Notify *)luaL_checkudata(L, 1, NOTIFY_TYPE);
-    if (n->event) {
-        for (int i = 0; i < n->count; ++i)
-            watch_free(n->watches[i]);
-        free(n->watches);
-        n->watches = NULL;
-        n->count = n->capacity = 0;
-        CloseHandle(n->event);
-        n->event = NULL;
-    }
-    return 0;
-}
-
-static void register_notify_type(lua_State *L) {
-    static const luaL_Reg methods[] = {
-        {"add", notify_add}, {"close", notify_close}, {"fd", notify_fd},
-        {"rm", notify_rm},   {"wait", notify_wait},   {NULL, NULL},
-    };
-    luaL_newmetatable(L, NOTIFY_TYPE);
-    lua_newtable(L);
-    luaL_register(L, NULL, methods);
-    lua_setfield(L, -2, "__index");
-    lua_pushcfunction(L, notify_close);
-    lua_setfield(L, -2, "__gc");
-    lua_pop(L, 1);
-}
-#elif !defined(__linux__)
-/* No system notifications here (macOS): fs.watch polls, as it does whenever core.notify() fails. */
-static int core_notify(lua_State *L) {
-    return luna_std_fail(L, "fs.watch", "unsupported", "the system's notifications are not used on this platform");
-}
-static void register_notify_type(lua_State *L) {
-    (void)L;
-}
-#else
-/* inotify, for fs.watch: watches on directories only, used as a wake-up
- * (fs.lua rescans what it watches). */
-#define NOTIFY_TYPE "std.fs.notify"
-#define NOTIFY_MASK                                                                                  \
-    (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_CLOSE_WRITE | IN_MODIFY | IN_ATTRIB | \
-     IN_DELETE_SELF | IN_MOVE_SELF | IN_ONLYDIR)
-
-typedef struct {
-    int fd; /* -1 once closed */
-} Notify;
-
-static Notify *check_notify(lua_State *L) {
-    Notify *n = (Notify *)luaL_checkudata(L, 1, NOTIFY_TYPE);
-    if (n->fd < 0)
-        luaL_error(L, "attempt to use a closed watcher");
-    return n;
-}
-
-/* notify() -> handle | nil, message, code */
-static int core_notify(lua_State *L) {
-    int fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-    if (fd < 0)
-        return luna_std_fail_errno(L, "fs.watch", "inotify", errno);
-    Notify *n = (Notify *)lua_newuserdata(L, sizeof(Notify));
-    n->fd = fd;
-    luaL_getmetatable(L, NOTIFY_TYPE);
-    lua_setmetatable(L, -2);
-    return 1;
-}
-
-/* handle:add(dir) -> watch descriptor | nil, message, code */
-static int notify_add(lua_State *L) {
-    Notify *n = check_notify(L);
-    const char *dir = luaL_checkstring(L, 2);
-    int wd = inotify_add_watch(n->fd, dir, NOTIFY_MASK);
-    if (wd < 0)
-        return luna_std_fail_errno(L, "fs.watch", dir, errno);
-    lua_pushinteger(L, wd);
-    return 1;
-}
-
-/* handle:rm(wd): a watch that is already gone is fine */
-static int notify_rm(lua_State *L) {
-    Notify *n = check_notify(L);
-    inotify_rm_watch(n->fd, (int)luaL_checkinteger(L, 2));
-    return 0;
-}
-
-/* Reads every pending event; returns 1 if there was any. */
-static int drain_events(int fd) {
-    char buffer[16384] __attribute__((aligned(__alignof__(struct inotify_event))));
-    int any = 0;
-    for (;;) {
-        ssize_t n = read(fd, buffer, sizeof(buffer));
-        if (n > 0) {
-            any = 1;
-            continue;
-        }
-        if (n < 0 && errno == EINTR)
-            continue;
-        return any;
-    }
-}
-
-/* handle:wait(seconds|nil) -> true when events arrived, false on timeout */
-static int notify_wait(lua_State *L) {
-    Notify *n = check_notify(L);
-    int ms = -1;
-    if (!lua_isnoneornil(L, 2)) {
-        double seconds = luaL_checknumber(L, 2);
-        ms = seconds <= 0 ? 0 : seconds > 86400 ? 86400000 : (int)(seconds * 1000 + 0.999);
-    }
-    if (drain_events(n->fd)) {
-        lua_pushboolean(L, 1);
-        return 1;
-    }
-    struct pollfd p = {n->fd, POLLIN, 0};
-    int ready;
-    do {
-        ready = poll(&p, 1, ms);
-    } while (ready < 0 && errno == EINTR);
-    lua_pushboolean(L, ready > 0 && drain_events(n->fd));
-    return 1;
-}
-
-/* handle:fd() -> the inotify descriptor (for @std.async to wait on) */
-static int notify_fd(lua_State *L) {
-    lua_pushinteger(L, check_notify(L)->fd);
-    return 1;
-}
-
-static int notify_close(lua_State *L) {
-    Notify *n = (Notify *)luaL_checkudata(L, 1, NOTIFY_TYPE);
-    if (n->fd >= 0) {
-        close(n->fd);
-        n->fd = -1;
-    }
-    return 0;
-}
-
-static void register_notify_type(lua_State *L) {
-    static const luaL_Reg methods[] = {
-        {"add", notify_add}, {"close", notify_close}, {"fd", notify_fd},
-        {"rm", notify_rm},   {"wait", notify_wait},   {NULL, NULL},
-    };
-    luaL_newmetatable(L, NOTIFY_TYPE);
-    lua_newtable(L);
-    luaL_register(L, NULL, methods);
-    lua_setfield(L, -2, "__index");
-    lua_pushcfunction(L, notify_close);
-    lua_setfield(L, -2, "__gc");
-    lua_pop(L, 1);
-}
-#endif
 
 static void register_file_type(lua_State *L) {
     static const luaL_Reg methods[] = {
@@ -1781,11 +1276,6 @@ static void register_file_type(lua_State *L) {
 }
 
 /* --- Process start (the bridge's liveness) ------------------------------------------- */
-
-#ifdef _WIN32
-void luna_fs_win32_fifo_register(lua_State *L); /* win32pipe.c */
-int luna_fs_win32_unpin(const char *path);
-#endif
 
 /* process_start(pid) -> text | nil: when the process started, as text that tells it from another process that
  * reused its pid. Linux: nil (the bridge reads /proc/<pid>/stat itself). macOS: the kernel's start time, as the
@@ -1843,28 +1333,18 @@ int luaopen_std_fs_native(lua_State *L) {
         {"symlink", core_symlink},     {"temp", core_temp},           {"touch", core_touch},
         {"write", core_write},         {"open", core_open},           {"stream", core_stream},
         {"match", core_match},         {"glob_check", core_glob_check}, {"glob_expand", core_glob_expand},         {"sort", core_sort},           {"clock", core_clock},
-        {"pause", core_pause},         {"notify", core_notify},       {"process_start", core_process_start},
-#ifndef _WIN32
-        {"mkfifo", core_mkfifo},       {"fifo_open", core_fifo_open},
-#endif
+        {"pause", core_pause},         {"notify", luna_fs_notify},       {"process_start", core_process_start},
         {NULL, NULL},
     };
     register_file_type(L);
-    register_notify_type(L);
-#ifndef _WIN32
-    register_fifo_type(L);
-#endif
+    luna_fs_notify_register(L);
     lua_newtable(L);
     luaL_register(L, NULL, functions);
-#if defined(__linux__)
-    lua_pushliteral(L, "inotify");
-    lua_setfield(L, -2, "notify_backend");
-#elif defined(_WIN32)
-    lua_pushliteral(L, "notify"); /* ReadDirectoryChangesW */
-    lua_setfield(L, -2, "notify_backend");
-#endif
-#ifdef _WIN32
-    luna_fs_win32_fifo_register(L);
-#endif
+    luna_fs_fifo_register(L);
+    const char *backend = luna_fs_notify_backend();
+    if (backend) {
+        lua_pushstring(L, backend);
+        lua_setfield(L, -2, "notify_backend");
+    }
     return 1;
 }

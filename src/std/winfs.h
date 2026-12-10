@@ -206,7 +206,7 @@ static inline int luna_winfs_stat_handle(HANDLE handle, struct luna_stat *info) 
     else
         info->st_mode = _S_IFREG | (readonly ? 0444 : 0666);
     info->st_size = (int64_t)(((uint64_t)found.nFileSizeHigh << 32) | found.nFileSizeLow);
-    /* (an empty file with the system attribute is what fs.mkfifo leaves for a named pipe: win32pipe.c) */
+    /* (an empty file with the system attribute is what fs.mkfifo leaves for a named pipe: fifo_windows.c) */
     if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && (found.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM) &&
         info->st_size == 0)
         info->st_mode = _S_IFIFO | 0600;

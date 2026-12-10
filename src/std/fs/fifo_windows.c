@@ -1,20 +1,19 @@
 /*
- *  ________________________________________
- * / luna/src/std/fs/win32pipe.c            \
- * |                                        |
- * | @std.fs's FIFOs on Windows: named      |
- * | pipes, for the bridge (internals/      |
- * | specs/luna-bridge.md)                  |
- * |                                        |
- * | License: MPL 2.0                       |
- * |                                        |
- * \ Copyright (c) 2026 wux4an              /
- *  ----------------------------------------
+ *  _______________________________________
+ * / luna/src/std/fs/fifo_windows.c        \
+ * |                                       |
+ * | @std.fs FIFOs on Windows: named pipes |
+ * |                                       |
+ * | License: MPL 2.0                      |
+ * |                                       |
+ * \ Copyright (c) 2026 wux4an             /
+ *  ---------------------------------------
  *        \   ,__,
  *         \  (oo)____
  *            (__)    )\
  *               ||--|| *
  */
+
 
 /* Windows has no FIFO files. A FIFO path `<dir>/<name>` is the pipe
  * \\.\pipe\luna-bridge-<hash of dir>-<name>, where the hash is the bridge's two 32-bit polynomial hashes
@@ -31,9 +30,8 @@
  * pipe). A server with no client cannot be waited for, so the calls that find it unconnected pause a few
  * milliseconds and answer "" (or 0 bytes): a loop around them does not spin. */
 
-#ifdef _WIN32
-
 #include "std/errors.h"
+#include "core.h"
 
 #include "lauxlib.h"
 
@@ -525,7 +523,7 @@ static int fifo_gc(lua_State *L) {
 /* fs.remove of a FIFO's path: the registry lets go of the pipe, which goes when no object holds it. A pipe is not a
  * file there, so without this reference one that is opened and closed (the host's check of a client, before the
  * client's box has opened it) would be gone for good. 1 when the path was a registered pipe. */
-int luna_fs_win32_unpin(const char *path) {
+int luna_fs_fifo_unpin(const char *path) {
     wchar_t *name = pipe_name(path);
     if (!name)
         return 0;
@@ -543,9 +541,9 @@ int luna_fs_win32_unpin(const char *path) {
     return found;
 }
 
-/* Called by native.c on Windows, with the module's table on top of the stack: registers the FIFO type and the
- * module's mkfifo and fifo_open (the POSIX ones are not built there). */
-void luna_fs_win32_fifo_register(lua_State *L) {
+/* Called by native.c, with the module's table on top of the stack: registers the FIFO type and the module's mkfifo
+ * and fifo_open. */
+void luna_fs_fifo_register(lua_State *L) {
     static const luaL_Reg methods[] = {
         {"close", fifo_close}, {"fd", fifo_fd}, {"gone", fifo_gone}, {"read", fifo_read}, {"write", fifo_write}, {NULL, NULL},
     };
@@ -562,9 +560,3 @@ void luna_fs_win32_fifo_register(lua_State *L) {
     lua_setfield(L, -2, "fifo_open");
 }
 
-#else
-
-/* Not built on other systems (the file is compiled in every directory of @std.fs): nothing to define. */
-typedef int luna_fs_win32pipe_unused;
-
-#endif
