@@ -289,6 +289,27 @@ test("a parse error is L1000; diagnostics follow the text as it changes", functi
   end)
 end)
 
+-- The same sequence on servers made again and again: a LuaLS that sometimes publishes nothing for the last change
+-- (seen on macOS runners) shows itself within a few cycles, with the end of LuaLS's log in the failure.
+test("changes: every change of a document is diagnosed, on servers started again and again", function()
+  for _ = 1, 6 do
+    with_server(LINTED, function(c)
+      c:initialize()
+      local uri = c:open("src/main.lua", "local = 1\n")
+      c:diagnostics(uri, has("L1000"))
+      c:notify("textDocument/didChange", {
+        textDocument = { uri = uri, version = 2 }, contentChanges = { { text = "local fixed = 1\nprint(fixed)\n" } },
+      })
+      c:diagnostics(uri, function(l) return #l == 0 end)
+      c:notify("textDocument/didChange", {
+        textDocument = { uri = uri, version = 3 }, contentChanges = { { text = "local again = 1\n" } },
+      })
+      c:diagnostics(uri, has("L3001"))
+      test.eq(c:stop(), 0)
+    end)
+  end
+end)
+
 test("files under [lint].exclude get no diagnostics", function()
   local files = {
     ["Luna.toml"] = LINTED["Luna.toml"] .. '\n[lint]\nexclude = ["src/gen"]\n',

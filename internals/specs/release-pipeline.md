@@ -732,3 +732,22 @@ verifies every host; the release is published only when each verify job passes.
   suite took 7 minutes on that runner) and passed on the rerun. Its times: build 2 min, `dist` 5 and 5, `dist-host` macos 5 and 5, windows 8,
   verify windows-amd64 18, macos-arm64 8, macos-amd64 25 (first try). The macOS Intel runner is the one to watch: three of the four runs of
   `verify macos-amd64` and `verify macos-arm64` had one failing test that passed again.
+
+### Last fixes before tagging Lucero (2026-12-10)
+
+- **Install docs.** README.md, docs/start/install.md (and its six translations) and the first paragraph of docs/index.md (and its
+  translations) now describe 0.2.0 Lucero: the one-line installers (their prefix and version options and variables), the archives
+  by name checked against `SHA256SUMS` on Linux, macOS and Windows, and the source build (Linux, through xmake). The primer of `luna --llms` does not
+  mention installation, so it did not change.
+- **macOS flake: bridge, "the luna host did not answer".** The host made the `connect` FIFO, wrote the token and only then opened the
+  FIFO. A client reads the token, opens `connect`, writes its hello and closes it; a FIFO that nobody has open forgets what it held, so
+  a hello written in that gap was lost (the host's log had only `serving`, the client waited its 10 s). The host now opens the FIFO
+  before the token exists (`host.serve`). No wait was changed.
+- **macOS flake: lint, `a project with its entry in src/`.** `luna run` gives the linter 10 s to explain a failure (middleware.lua,
+  by design: an error is never held up by its explanation) and on a slow runner a cold LuaLS needs more, so the `found by the linter` line
+  was left out. The test now caches the failing file's report first (`luna lint src/lib/helper.lua`), as tests/lint/middleware_test.lua
+  already did, so no deadline decides what it sees. The product is unchanged.
+- **macOS flake: lsp, `a parse error is L1000; diagnostics follow the text as it changes`.** Not explained by reading: the last change
+  gets no diagnostics from LuaLS within 60 s, sometimes. What the code excludes: luna's proxy forwards every publish. To catch it
+  with evidence the suite has a stress test (`changes`, the same open/change/change sequence on six servers in a row) and a timeout in
+  the client's `diagnostics` now says the end of LuaLS's own log (`Client:luals_log`).

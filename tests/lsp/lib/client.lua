@@ -45,6 +45,7 @@ function client.start(dir, cache)
   return setmetatable({
     child = child,
     dir = dir,
+    cache = cache,
     buffer = "",
     next_id = 0,
     responses = {},
@@ -126,9 +127,29 @@ function Client:take(message)
   end
 end
 
+-- The end of LuaLS's own log (`<cache>/luals/run-*/service.log`, where luna lsp puts it): what a LuaLS that went
+-- quiet says about it. "" when there is none.
+function Client:luals_log()
+  local base = self.cache and (self.cache .. "/luals")
+  local runs = base and fs.list(base)
+  if not runs then return "" end
+  local log = ""
+  for _, entry in ipairs(runs) do
+    local name = type(entry) == "table" and entry.name or entry
+    if tostring(name):find("^run%-") then
+      local text = fs.read(base .. "/" .. name .. "/service.log") or ""
+      log = log .. text:sub(-3000)
+    end
+  end
+  return log
+end
+
 -- Why a read found nothing: time is up, or the server ended (how: its code and what it wrote to stderr).
 function Client:why()
-  if not self.ended then return "time is up" end
+  if not self.ended then
+    local log = self:luals_log()
+    return log ~= "" and ("time is up; the end of LuaLS's log:\n%s"):format(log) or "time is up"
+  end
   local result = self.child:wait(5)
   if not result then return "the server ended" end
   return ("the server ended with code %s, signal %s, after %.1f s, its stderr being %q"):format(tostring(result.code),

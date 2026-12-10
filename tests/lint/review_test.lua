@@ -45,6 +45,10 @@ test("a project with its entry in src/: @std's types reach src/, src/lib/ and te
   local r = luna(dir, { "lint", "--format", "short" })
   test.ok(r.stdout:find("src/lib/helper.lua:2:4: error[L1002]", 1, true), r.stdout)
   test.ok(r.stdout:find("tests/x_test.lua:2:4: error[L1002]", 1, true), r.stdout)
+  -- After a failure the linter has 10 seconds (middleware.lua): on a cold cache a slow machine may not make it and the
+  -- explanation is then left out, by design. The test is about what the explanation finds, so the report of the failing
+  -- file is cached first, as tests/lint/middleware_test.lua does, and no deadline decides what it sees.
+  luna(dir, { "lint", "src/lib/helper.lua" })
   r = luna(dir, { "run" })
   test.ok(r.stderr:find("found by the linter: L1002", 1, true), r.stderr)
   fs.remove(dir, { recursive = true })

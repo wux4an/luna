@@ -227,9 +227,12 @@ function host.serve(opts)
     if opts.stderr then io.stderr:write("luna bridge: ", text, "\n") end
   end
   assert(fs.mkfifo(dir .. "/connect", "600"))
+  -- The host holds the connect pipe open before the token exists: a client writes its hello as soon as it reads the
+  -- token, and a FIFO that nobody has open forgets what was written to it (a hello written in the gap was lost, and
+  -- the client waited for an answer that never came).
+  local connect = assert(fs.fifo(dir .. "/connect"))
   -- (atomic: a client that sees the file must read all of the token, never the empty file a plain write leaves for a moment)
   assert(fs.write(dir .. "/token", token, { mode = "600", atomic = true }))
-  local connect = assert(fs.fifo(dir .. "/connect"))
   local clients, count, idle_since = {}, 0, async.now()
   local function shutdown()
     fs.remove(dir, { recursive = true })
