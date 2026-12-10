@@ -44,7 +44,7 @@ Binarul conține mașina virtuală Lua și doar modulele standard pe care le fol
 
 ## Stare
 
-Luna este pre-alpha. Funcțiile marcate ca finalizate funcționează și au teste, dar te aștepți la schimbări incompatibile. Prima versiune lansată este Alba (0.1.0): [descarcă-o sau compilează luna din sursă](start/install.md).
+Luna este în beta. Funcțiile marcate ca finalizate funcționează și au teste, dar te aștepți la schimbări incompatibile. Versiunea curentă este Lucero (0.2.0): [instaleaz-o sau compilează luna din sursă](start/install.md).
 
 Luna rulează pe x86_64 Linux. Compilează programe pentru `linux/amd64`, `linux/arm64` și `linux/rv64`. Compilează și programe pentru Windows (`windows/amd64`) și macOS (`macos/arm64`, `macos/amd64`), cu mai puține module `@std` deocamdată (vezi [Ținte](reference/targets.md)). WebAssembly este planificat.
 

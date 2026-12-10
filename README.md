@@ -4,8 +4,8 @@
   <p><strong>Write Lua. Ship a binary.</strong></p>
   <p>
     <img src="https://img.shields.io/badge/Lua-5.1-2C2D72?logo=lua" alt="Lua 5.1">
-    <img src="https://img.shields.io/badge/release-Alba%200.1.0-informational" alt="Release: Alba 0.1.0">
-    <img src="https://img.shields.io/badge/status-pre--alpha-orange" alt="Status: pre-alpha">
+    <img src="https://img.shields.io/badge/release-Lucero%200.2.0-informational" alt="Release: Lucero 0.2.0">
+    <img src="https://img.shields.io/badge/status-beta-yellow" alt="Status: beta">
     <img src="https://img.shields.io/badge/license-MPL--2.0-brightgreen" alt="License: MPL-2.0">
   </p>
   <p>
@@ -29,36 +29,68 @@ Everything Luna needs is inside it: the Lua VM, the standard library (`@std`)
 and a full C/C++ compiler (Clang, LLVM and LLD). It never calls a tool that is
 installed on your machine.
 
-Luna is **pre-alpha**. The first release, **Alba** (0.1.0), is the seed that
-later releases are built from. What works is tested, but commands and `@std`
-can still change before 1.0. Its notes are in
-[`docs/releases/0.1.0.md`](docs/releases/0.1.0.md).
+Luna is in **beta**. The current release is **Lucero** (0.2.0), the first beta,
+and the release where luna itself runs on macOS and Windows. What works is
+tested, but commands and `@std` can still change before 1.0. Its notes are in
+[`docs/releases/0.2.0.md`](docs/releases/0.2.0.md).
 
 ## Install
 
-### From a release
+luna 0.2.0 runs on Linux (amd64, arm64, riscv64), macOS (Apple silicon and Intel)
+and Windows (amd64, Windows 10 version 1903 or later).
 
-Alba is on the [releases page](https://github.com/wux4an/luna/releases/tag/v0.1.0).
-Luna itself runs on Linux, on amd64, arm64 and riscv64 (`rv64`). Download the
-tarball of your machine and the checksums, verify, unpack, and put the directory
-on your `PATH`:
+### The installer
+
+On Linux and macOS:
 
 ```sh
-curl -LO https://github.com/wux4an/luna/releases/download/v0.1.0/luna-0.1.0-linux-amd64.tar.gz
-curl -LO https://github.com/wux4an/luna/releases/download/v0.1.0/SHA256SUMS
-sha256sum --check --ignore-missing SHA256SUMS
-tar -xzf luna-0.1.0-linux-amd64.tar.gz
-export PATH="$PWD/luna-0.1.0-linux-amd64:$PATH"
-luna version
+curl -fsSL https://lunabox.org/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://lunabox.org/install.ps1 | iex
+```
+
+It downloads the release, checks it against the release's `SHA256SUMS`, unpacks it
+into `$HOME/.luna` (`%USERPROFILE%\.luna` on Windows) and changes nothing else: it
+prints the line to add to your `PATH`. `LUNA_HOME` (or `--prefix DIR`, `-Prefix DIR`
+on Windows) chooses another directory, and `LUNA_VERSION` (or `--version V`,
+`-Version V`) another release than the latest:
+
+```sh
+curl -fsSL https://lunabox.org/install.sh | sh -s -- --prefix ~/tools/luna --version 0.2.0
+```
+
+```sh
+luna --version
 ```
 
 ```text
-luna 0.1.0 Alba (c29636b)
+luna 0.2.0 Lucero (<commit>)
 ```
 
-For an arm64 or a riscv64 machine, use `linux-arm64` or `linux-rv64` in the file
-name. The directory holds `luna` and its `lib/`, which luna finds next to itself:
-keep them together. Luna is a static program, so nothing else is needed.
+### An archive, by hand
+
+Each release on the [releases page](https://github.com/wux4an/luna/releases/tag/v0.2.0)
+has one archive per system and `SHA256SUMS`: `luna-0.2.0-linux-{amd64,arm64,rv64}.tar.gz`,
+`luna-0.2.0-macos-{arm64,amd64}.tar.gz` and `luna-0.2.0-windows-amd64.zip`. Download
+yours and the checksums, verify, unpack, and put the directory on your `PATH`:
+
+```sh
+curl -LO https://github.com/wux4an/luna/releases/download/v0.2.0/luna-0.2.0-linux-amd64.tar.gz
+curl -LO https://github.com/wux4an/luna/releases/download/v0.2.0/SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS   # on macOS: shasum -a 256 --check --ignore-missing SHA256SUMS
+tar -xzf luna-0.2.0-linux-amd64.tar.gz
+export PATH="$PWD/luna-0.2.0-linux-amd64:$PATH"
+luna version
+```
+
+The directory holds `luna` (`luna.exe` on Windows) and its `lib/`, which luna finds
+next to itself: keep them together. Luna is a static program, so nothing else is
+needed. [Install luna](docs/start/install.md) has the Windows commands and the
+installers' options.
 
 ### From source
 
@@ -322,13 +354,11 @@ $ luna build -t linux/arm64 -t windows/amd64 -t macos/arm64
   dist/hello-macos-arm64         219 KB
 ```
 
-**Luna itself runs on Linux, and on macOS and Windows in CI** (a luna cross-built on Linux for
-`macos/arm64`, `macos/amd64` and `windows/amd64`: it runs, compiles C and C++, builds programs for its own system
-and for Linux, and has `lint`, `fmt`, `lsp` and `doc`). On Windows `@std.net` (and `tls`, `http`, `sql` over it) and
-`luna add` are not there yet. A program built for Windows or macOS runs there, but not every `@std` module does yet:
-a build that uses a module its target cannot run is refused with a clear error (`E0413`), never at run time.
-The table is in the [release notes](docs/releases/0.1.0.md). Luna running on macOS and Windows is planned for
-**Lucero**, the next release, as release assets.
+**Luna itself runs on Linux, macOS and Windows** (release assets of Lucero, tested on real
+machines of each system): `luna run`, `build`, `test`, `lint`, `fmt`, `lsp`, `doc`, `add`, `tidy`, `cc` and the rest, with
+LuaLS. A program built for Windows or macOS runs there, and `@std` is correct on both (the limits of each system are in the
+[release notes](docs/releases/0.2.0.md)); a build that uses a module its target cannot run is refused with a clear
+error (`E0413`), never at run time.
 
 ## Building from source
 
