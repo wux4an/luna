@@ -110,8 +110,16 @@ end)
 test("cycles: a server started, initialized and stopped again and again always ends with 0", function()
   for _ = 1, 12 do
     with_server(HELLO, function(c)
-      c:initialize(20)
-      test.eq(c:stop(20), 0)
+      -- (a server that does not answer is stopped, to say what it had written)
+      local ok, err = pcall(function()
+        c:initialize(20)
+        test.eq(c:stop(20), 0)
+      end)
+      if not ok then
+        c.child:kill("KILL")
+        local result = c.child:wait(5)
+        error(("%s; its stderr: %q"):format(tostring(err), result and result.stderr or "?"), 0)
+      end
     end)
   end
 end)

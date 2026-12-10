@@ -128,12 +128,7 @@ end
 
 -- Why a read found nothing: time is up, or the server ended (how: its code and what it wrote to stderr).
 function Client:why()
-  if not self.ended then
-    -- (a server that says nothing is stopped, to learn what it wrote)
-    self.child:kill("KILL")
-    local killed = self.child:wait(5)
-    return ("time is up, the server running; killed, its stderr being %q"):format(killed and killed.stderr or "?")
-  end
+  if not self.ended then return "time is up" end
   local result = self.child:wait(5)
   if not result then return "the server ended" end
   return ("the server ended with code %s, signal %s, after %.1f s, its stderr being %q"):format(tostring(result.code),

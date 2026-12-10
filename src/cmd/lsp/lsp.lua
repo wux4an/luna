@@ -141,11 +141,19 @@ local function serve()
   end
 
   -- LuaLS's messages to the editor.
+  local first_output
   local function down()
     local from = rpc.reader()
     while true do
-      local bytes = child:read(CHUNK)
-      if not bytes then return end
+      local bytes, read_err, read_code = child:read(CHUNK)
+      if not bytes then
+        io.stderr:write("luna lsp: LuaLS's output: ", tostring(read_err), " ", tostring(read_code), "\n")
+        return
+      end
+      if not first_output then
+        first_output = true
+        io.stderr:write("luna lsp: LuaLS said ", #bytes, " bytes\n")
+      end
       local messages = from:feed(bytes)
       if not messages then return end
       for _, body in ipairs(messages) do
@@ -209,9 +217,16 @@ local function serve()
     named("HUP", signal("HUP")))
   if not ok then io.stderr:write("luna lsp: ", tostring(race_err), "\n") end
   if not exited then
-    local gone = not child:running() and child:wait(0)
+    -- (LuaLS's output closes a moment before the process is reaped: give it that moment)
+    local gone = child:wait(1)
     io.stderr:write("luna lsp: ended with no exit: ", tostring(first), " ended first; LuaLS ",
       gone and ("had stopped with " .. tostring(gone.code or gone.signal)) or "runs", "\n")
+    for entry in fs.walk(server.dir) do
+      if entry.type == "file" and entry.path:match("%.log$") then
+        local text = fs.read(entry.path) or ""
+        io.stderr:write("luna lsp: ", entry.path, " ends with ", ("%q"):format(text:sub(-600)), "\n")
+      end
+    end
   end
   -- LuaLS ended first: the editor is told, so it can start the server again.
   if not exited and not child:running() then show(1, t("luna lsp: LuaLS stopped; restart the language server")) end
