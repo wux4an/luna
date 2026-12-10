@@ -158,6 +158,15 @@ if log then
   local set_config = client.setConfig
   ---@diagnostic disable-next-line: duplicate-set-field, redundant-parameter
   function client.setConfig(changes) return set_config(changes, true) end
+
+  -- What luna corrects in LuaLS's own behaviour (a change that is never diagnosed): fixes.lua. A fix that cannot
+  -- load never takes the plugin with it.
+  local loaded, fixes = pcall(dofile, here .. "/fixes.lua")
+  if loaded then
+    fixes.apply()
+  else
+    log.warn("luna: fixes.lua: " .. tostring(fixes))
+  end
 end
 
 -- luna's own lints (internals/specs/luna-lint.md): each a module of
