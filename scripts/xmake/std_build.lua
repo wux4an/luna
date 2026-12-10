@@ -64,6 +64,36 @@ function conf(dir)
   return result
 end
 
+-- The per-system rule (internals/specs/native-per-os.md): a module's own file `<part>_<system>.c` (system: linux,
+-- darwin, windows, posix = linux and darwin) is compiled only for that system's targets; any other file compiles
+-- everywhere. src/cmd/build/runtime.lua and scripts/lib/std_conf.lua apply the same rule. os_name is a target's
+-- system as `luna build` names it: linux, macos or windows.
+local SYSTEM_FILES = {
+  linux = { linux = true, posix = true },
+  macos = { darwin = true, posix = true },
+  windows = { windows = true },
+}
+
+function for_system(file, os_name)
+  local name = path.filename(file)
+  local suffix = name:match("^.+_(%l+)%.c$")
+  if suffix ~= "linux" and suffix ~= "darwin" and suffix ~= "windows" and suffix ~= "posix" then
+    return true
+  end
+  local allowed = SYSTEM_FILES[os_name]
+  return allowed ~= nil and allowed[suffix] == true
+end
+
+-- The system of a target, as `luna build` names it.
+function system_of(target)
+  if target:is_plat("macosx") then
+    return "macos"
+  elseif target:is_plat("windows", "mingw") then
+    return "windows"
+  end
+  return "linux"
+end
+
 -- Adds the C of the module in dir to target, each file with its include
 -- paths and defines; third-party code (under deps/) with -w: it is never
 -- changed, so its warnings are not ours to fix (`luna build` compiles
@@ -85,16 +115,23 @@ function add(target, dir)
     end
     defines = manifest.defines
   end
+  local os_name = system_of(target)
   local own = { includedirs = includes, defines = defines }
   local third_party = { includedirs = includes, defines = defines, cflags = "-w" }
   if manifest and #manifest.sources > 0 then
     for _, source in ipairs(manifest.sources) do
-      target:add("files", path.join(dir, source), source:startswith("deps/") and third_party or own)
+      if source:startswith("deps/") then
+        target:add("files", path.join(dir, source), third_party)
+      elseif for_system(source, os_name) then
+        target:add("files", path.join(dir, source), own)
+      end
     end
     return
   end
-  if #os.files(path.join(dir, "*.c")) > 0 then
-    target:add("files", path.join(dir, "*.c"), own)
+  for _, file in ipairs(os.files(path.join(dir, "*.c"))) do
+    if for_system(file, os_name) then
+      target:add("files", file, own)
+    end
   end
   for _, lib in ipairs(libs) do
     if #os.files(path.join(lib, "**.c")) > 0 then

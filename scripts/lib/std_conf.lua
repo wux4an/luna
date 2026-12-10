@@ -61,11 +61,35 @@ function std_conf.read(dir, fs)
   return result
 end
 
+-- The per-system rule (internals/specs/native-per-os.md): a module's own file `<part>_<system>.c` (system: linux,
+-- darwin, windows, posix = linux and darwin) is compiled only for that system's targets; any other file compiles
+-- everywhere. src/cmd/build/runtime.lua (std_for_system) and scripts/xmake/std_build.lua apply the same rule.
+local SYSTEM_FILES = {
+  linux = { linux = true, posix = true },
+  macos = { darwin = true, posix = true },
+  windows = { windows = true },
+}
+
+---Whether a module's own file (a name or a path) is compiled for a target's system (linux, macos, windows).
+---@param file string
+---@param os_name string?
+---@return boolean
+function std_conf.for_system(file, os_name)
+  local suffix = file:match("([^/]+)$"):match("^.+_(%l+)%.c$")
+  if not os_name or (suffix ~= "linux" and suffix ~= "darwin" and suffix ~= "windows" and suffix ~= "posix") then
+    return true
+  end
+  local allowed = SYSTEM_FILES[os_name]
+  return allowed ~= nil and allowed[suffix] == true
+end
+
 ---The groups of C files of a module, each with its includes, defines and flags.
 ---@param dir string src/std/<name> (relative to the root)
 ---@param fs {read: fun(path: string): string?, is_file: fun(path: string): boolean, is_dir: fun(path: string): boolean, glob: fun(pattern: string): string[]}
+---@param os_name string? the target's system: linux (the default), macos or windows
 ---@return {files: string[], includes: string[], defines: string[], flags: string[]}[]
-function std_conf.groups(dir, fs)
+function std_conf.groups(dir, fs, os_name)
+  os_name = os_name or "linux"
   local manifest = std_conf.read(dir, fs)
   local libs = {}
   for _, lib in ipairs(fs.glob(dir .. "/deps/*")) do
@@ -87,10 +111,14 @@ function std_conf.groups(dir, fs)
   if manifest and #manifest.sources > 0 then
     for _, source in ipairs(manifest.sources) do
       local group = source:sub(1, 5) == "deps/" and third or own
-      group.files[#group.files + 1] = dir .. "/" .. source
+      if group == third or std_conf.for_system(source, os_name) then
+        group.files[#group.files + 1] = dir .. "/" .. source
+      end
     end
   else
-    for _, file in ipairs(fs.glob(dir .. "/*.c")) do own.files[#own.files + 1] = file end
+    for _, file in ipairs(fs.glob(dir .. "/*.c")) do
+      if std_conf.for_system(file, os_name) then own.files[#own.files + 1] = file end
+    end
     for _, lib in ipairs(libs) do
       for _, file in ipairs(fs.glob(lib .. "/**/*.c")) do
         if not file:sub(#lib + 2):match("^included/") then third.files[#third.files + 1] = file end

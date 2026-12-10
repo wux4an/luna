@@ -244,13 +244,41 @@ function runtime.compile_object(target, mode, options, spec)
   return cached_object(target, mode, options, spec)
 end
 
+-- The per-system rule of a native module's own files (internals/specs/native-per-os.md): a file named
+-- `<part>_<system>.c` (system: linux, darwin, windows or posix = linux and darwin) is compiled only for targets of
+-- that system; every other file of the module compiles everywhere. Files under deps/ are third-party code and
+-- never follow it. scripts/xmake/std_build.lua and scripts/lib/std_conf.lua apply the same rule (a test checks
+-- that the three agree). os_name is a target's `os` (linux, macos, windows); nil selects everything.
+local SYSTEM_FILES = {
+  linux = { linux = true, posix = true },
+  macos = { darwin = true, posix = true },
+  windows = { windows = true },
+}
+
+---Whether a module's file (relative path) is compiled for a target's system.
+---@param file string
+---@param os_name string? linux, macos or windows (nil: every file)
+---@return boolean
+function runtime.std_for_system(file, os_name)
+  if not os_name or file:match("^deps/") then
+    return true
+  end
+  local suffix = file:match("([^/]+)$"):match("^.+_(%l+)%.c$")
+  if suffix ~= "linux" and suffix ~= "darwin" and suffix ~= "windows" and suffix ~= "posix" then
+    return true
+  end
+  local allowed = SYSTEM_FILES[os_name]
+  return allowed ~= nil and allowed[suffix] == true
+end
+
 -- The C sources among a module's files (relative paths, at any depth),
 -- except those under deps/<lib>/included/: sources that another source
--- #includes by name (expat's xcsinc.c), which do not compile alone.
-function runtime.std_sources(files)
+-- #includes by name (expat's xcsinc.c), which do not compile alone, and
+-- (with os_name) the files of another system (runtime.std_for_system).
+function runtime.std_sources(files, os_name)
   local sources = {}
   for _, file in ipairs(files) do
-    if file:match("%.c$") and not file:match("^deps/[^/]+/included/") then
+    if file:match("%.c$") and not file:match("^deps/[^/]+/included/") and runtime.std_for_system(file, os_name) then
       sources[#sources + 1] = file
     end
   end
@@ -359,8 +387,8 @@ end
 -- What a native module compiles: its sources, include paths and defines,
 -- from its files (relative to root) and its build.conf (conf, optional).
 -- -> {sources, includes, defines} | nil, error
-function runtime.std_build(root, files, conf)
-  local build = { sources = runtime.std_sources(files), includes = runtime.std_includes(root, files), defines = {} }
+function runtime.std_build(root, files, conf, os_name)
+  local build = { sources = runtime.std_sources(files, os_name), includes = runtime.std_includes(root, files), defines = {} }
   if not conf then
     return build
   end
@@ -372,7 +400,12 @@ function runtime.std_build(root, files, conf)
         return nil, "build.conf: " .. t("no such source: {path}", { path = source }), "E0411"
       end
     end
-    build.sources = conf.sources
+    build.sources = {}
+    for _, source in ipairs(conf.sources) do
+      if runtime.std_for_system(source, os_name) then
+        build.sources[#build.sources + 1] = source
+      end
+    end
   end
   for _, dir in ipairs(conf.includes) do
     local prefix, found = dir:gsub("/+$", "") .. "/", false
@@ -425,7 +458,7 @@ function runtime.std_object(name, target, mode, options)
       return nil, ("@std.%s: %s"):format(name, err), "E0411"
     end
   end
-  local build, err, code = runtime.std_build(root, files, conf)
+  local build, err, code = runtime.std_build(root, files, conf, target.os)
   if not build then
     return nil, ("@std.%s: %s"):format(name, err), code or "E0411"
   end

@@ -81,6 +81,78 @@ test("native @std module: every .c under the module is a source, nested ones too
     { "native.c", "deps/a/a.c", "deps/lexbor/lexbor/core/base.c" })
 end)
 
+test("native @std module: a file named <part>_<system>.c is compiled for that system only", function()
+  local files = { "native.c", "poll_linux.c", "poll_darwin.c", "poll_windows.c", "spawn_posix.c", "util.c",
+    "deps/z/z_windows.c" }
+  test.eq(runtime.std_sources(files, "linux"),
+    { "native.c", "poll_linux.c", "spawn_posix.c", "util.c", "deps/z/z_windows.c" })
+  test.eq(runtime.std_sources(files, "macos"),
+    { "native.c", "poll_darwin.c", "spawn_posix.c", "util.c", "deps/z/z_windows.c" })
+  test.eq(runtime.std_sources(files, "windows"), { "native.c", "poll_windows.c", "util.c", "deps/z/z_windows.c" })
+  -- without a system every file is a source (the runtime's own directory)
+  test.eq(#runtime.std_sources(files), 7)
+end)
+
+test("native @std module: only the exact suffixes are systems, in any directory, never in deps/", function()
+  for _, name in ipairs({ "x_linux.c", "sub/x_posix.c", "deps/a/x_windows.c" }) do
+    test.eq(runtime.std_for_system(name, "windows"), name:find("^deps/") ~= nil)
+  end
+  for _, name in ipairs({ "windows.c", "linux.c", "x_linuxy.c", "x_win32.c", "x_windows.h", "a_b.c", "_linux.c" }) do
+    test.ok(runtime.std_for_system(name, "macos"), name)
+  end
+  test.ok(runtime.std_for_system("sub/x_posix.c", "macos"))
+  test.ok(not runtime.std_for_system("sub/x_darwin.c", "linux"))
+end)
+
+test("native @std module: build.conf's sources follow the system rule too", function()
+  local files = { "native.c", "a_linux.c", "a_windows.c" }
+  local conf = { defines = {}, includes = {}, sources = { "native.c", "a_linux.c", "a_windows.c" } }
+  test.eq(assert(runtime.std_build("/m", files, conf, "windows")).sources, { "native.c", "a_windows.c" })
+  test.eq(assert(runtime.std_build("/m", files, conf, "linux")).sources, { "native.c", "a_linux.c" })
+end)
+
+test("native @std module: a module with per-system files builds for linux, macos and windows", function()
+  -- tests/build/fixtures/stdperos: each per-system file refuses (#error) to be compiled for another system, and
+  -- the portable layer needs the parts to link, so a wrong selection fails to compile or to link.
+  local targets = require("luna.cmd.build.targets")
+  local fs = require("@std.fs")
+  local root = "tests/build/fixtures/stdperos"
+  local files = assert(fs.list(root))
+  local inputs = {}
+  for _, file in ipairs(files) do inputs[#inputs + 1] = { name = "stdperos/" .. file, path = root .. "/" .. file } end
+  local want = {
+    linux = { "native.c", "part_linux.c", "part_posix.c" },
+    macos = { "native.c", "part_darwin.c", "part_posix.c" },
+    windows = { "native.c", "part_windows.c" },
+  }
+  for spec, os_name in pairs({ ["linux/amd64"] = "linux", ["macos/arm64"] = "macos", ["windows/amd64"] = "windows" }) do
+    local target = assert(targets.resolve(spec, HOST.triple))
+    test.eq(target.os, os_name)
+    local sources = runtime.std_sources(files, target.os)
+    test.eq(sources, want[os_name])
+    local object, err = runtime.compile_object(target, "speed", {}, {
+      name = "std-stdperos",
+      label = "@std.stdperos",
+      root = root,
+      sources = sources,
+      inputs = inputs,
+      includes = { root },
+    })
+    assert(object, tostring(err) .. " (" .. spec .. ")")
+  end
+  -- the files of the other systems do not compile: the guards fire
+  local target = assert(targets.resolve("windows/amd64", HOST.triple))
+  local object = runtime.compile_object(target, "speed", {}, {
+    name = "std-stdperos-all",
+    label = "@std.stdperos",
+    root = root,
+    sources = runtime.std_sources(files),
+    inputs = inputs,
+    includes = { root },
+  })
+  test.eq(object, nil)
+end)
+
 test("native @std module: deps/<lib>/included/ is on the include path, never compiled", function()
   -- Sources another source #includes by name (expat's xcsinc.c).
   local files = { "native.c", "deps/expat/xmlparse.c", "deps/expat/included/xcsinc.c", "deps/expat/expat.h" }

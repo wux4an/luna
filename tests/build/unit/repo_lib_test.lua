@@ -67,3 +67,41 @@ test("LuaLS's units: a family per OS", function()
   assert(bee("windows") == "b_win.cpp d.cpp e.cpp", bee("windows"))
   assert(luals_units.os_of("aarch64-unknown-linux-musl") == "linux")
 end)
+
+-- The per-system rule exists three times (src/cmd/build/runtime.lua for `luna build`, scripts/lib/std_conf.lua for
+-- the luna path, scripts/xmake/std_build.lua for xmake): they must agree on every name.
+test("the per-system rule is the same in luna build, the luna path and xmake", function()
+  local runtime = require("luna.cmd.build.runtime")
+  local source = assert(io.open("scripts/xmake/std_build.lua", "rb")):read("*a")
+  local chunk = assert(loadstring(source, "@scripts/xmake/std_build.lua"))
+  local env = setmetatable({
+    path = { filename = function(file) return file:match("([^/]+)$") end },
+    raise = error,
+  }, { __index = _G })
+  setfenv(chunk, env)
+  chunk()
+  local names = {
+    "native.c", "poll_linux.c", "poll_darwin.c", "poll_windows.c", "spawn_posix.c", "x_posix.h", "x_linuxy.c",
+    "windows.c", "_posix.c", "a_b_c.c", "sub/dir_darwin.c", "x_win32.c",
+  }
+  for _, os_name in ipairs({ "linux", "macos", "windows" }) do
+    for _, name in ipairs(names) do
+      local expected = runtime.std_for_system(name, os_name)
+      test.eq(std_conf.for_system(name, os_name), expected, name .. " on " .. os_name .. " (std_conf)")
+      test.eq(env.for_system(name, os_name), expected, name .. " on " .. os_name .. " (xmake)")
+    end
+  end
+  -- and the groups of the luna path leave out the other systems' files
+  local api = memory({})
+  api.glob = function(pattern)
+    if pattern ~= "m/*.c" then return {} end
+    return { "m/native.c", "m/poll_linux.c", "m/poll_darwin.c", "m/poll_windows.c" }
+  end
+  local function files(os_name)
+    local groups = std_conf.groups("m", api, os_name)
+    return groups[1] and groups[1].files or {}
+  end
+  test.eq(files(), { "m/native.c", "m/poll_linux.c" })
+  test.eq(files("macos"), { "m/native.c", "m/poll_darwin.c" })
+  test.eq(files("windows"), { "m/native.c", "m/poll_windows.c" })
+end)
