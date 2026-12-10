@@ -16,7 +16,7 @@ end
 local MAX, DEPTH = 16 * 1024 * 1024, 100
 local format, byte, sub, find, concat = string.format, string.byte, string.sub, string.find, table.concat
 
--- Windows: `\` separators, cmd for the shell, named pipes for the FIFOs (src/std/fs/win32pipe.c).
+-- Windows: `\` separators, cmd for the shell, named pipes for the FIFOs (src/std/fs/fifo_windows.c).
 local WINDOWS = package.config:sub(1, 1) == "\\"
 
 local function escape(c)
@@ -582,7 +582,7 @@ local function read_message()
 end
 
 -- The FIFO at a path of the host's directory: the file itself, or on Windows the named pipe the host made for it
--- (\\.\pipe\luna-bridge-<hash of the directory>-<name>, as src/std/fs/win32pipe.c names it).
+-- (\\.\pipe\luna-bridge-<hash of the directory>-<name>, as src/std/fs/fifo_windows.c names it).
 local function fifo_path(path)
   if not WINDOWS then return path end
   local dir, name = path:match("^(.*)/([^/]*)$")

@@ -385,11 +385,11 @@ failed on the `--timeout` flake and passed on rerun.
 4. **Platform layer.** `src/std/os.h`: the notifier is a manual-reset event, the executable path is `GetModuleFileNameW`, the
    CPU count is the affinity mask. **@std.async**'s poller watches handles (the module calls them descriptors): waitable ones
    (processes, events, the console) in one `WaitForMultipleObjects`, pipes with `PeekNamedPipe` on a 2 ms tick while any is
-   watched, files always ready; sockets are not in it. **@std.process** (`win32.c`): `CreateProcessW` with only the three
+   watched, files always ready; sockets are not in it. **@std.process** (`spawn_windows.c`): `CreateProcessW` with only the three
    standard handles inherited, a job object for `group`, `kill` ends the program (there are no signals), pipes of a megabyte read
-   by polling, `run`'s input written by a thread, `files` refused. **@std.signal** (`win32.c`): `INT` (Ctrl-C), `QUIT`
+   by polling, `run`'s input written by a thread, `files` refused. **@std.signal** (`signal_windows.c`): `INT` (Ctrl-C), `QUIT`
    (Ctrl-Break), `HUP` (console closed) and `TERM` (shutdown) from `SetConsoleCtrlHandler`; the others are unknown there.
-   **@std.tty** (`win32.c`): console modes, virtual terminal processing and input, key events handed on as UTF-8.
+   **@std.tty** (`tty_windows.c`): console modes, virtual terminal processing and input, key events handed on as UTF-8.
 5. **Not ported, refused with `E0413`:** `@std.net` (and tls, http, sql over it: Winsock), `@std.sandbox`. In luna.exe those two
    modules raise when opened. Dependencies (`luna add`, `tidy`, the mirror and the guard's lock beyond a `LockFileEx`) report
    `unsupported` on Windows.
@@ -408,7 +408,7 @@ failed on the `--timeout` flake and passed on rerun.
    (`name.exe` is `name`), PATH split on `;`, and the environment names (case-insensitive on Windows) are per system; the
    permission model itself is unchanged.
 8. **The bridge.** The transport is per system: FIFOs on Linux and macOS (`mkfifo`), named pipes on Windows
-   (`\\.\pipe\luna-bridge-<hash of the host directory>-<name>`, made by `src/std/fs/win32pipe.c` and spelled the same way by the SDK,
+   (`\\.\pipe\luna-bridge-<hash of the host directory>-<name>`, made by `src/std/fs/fifo_windows.c` and spelled the same way by the SDK,
    which stays core Lua). A host is alive by pid **and start time**: `/proc/<pid>/stat` field 22 on Linux, `sysctl KERN_PROC_PID`
    on macOS, `OpenProcess` + `GetProcessTimes` on Windows (`fs.native.process_start`). The runtime directory is
    `$XDG_RUNTIME_DIR` or luna's cache (`%LOCALAPPDATA%\luna\cache` on Windows). Known limits on Windows: an unconnected server
@@ -596,7 +596,7 @@ Stage 4 left no module refused, but `tests/std/skips.txt` hid many real bugs beh
 that file is either a concept the system does not have or a measured difference of the system, each with its reason, and every
 other difference is fixed in luna. What was found:
 
-1. **Files on Windows take UTF-8 names through the wide API** (`src/std/winfs.h`, included last by `fs/native.c`, `fs/win32pipe.c`
+1. **Files on Windows take UTF-8 names through the wide API** (`src/std/winfs.h`, included last by `fs/native.c`, `fs/fifo_windows.c`
    and `env/native.c`). `open`, `stat`, `mkdir`, `rmdir`, `unlink`, `rename`, `chmod`, `link`, `opendir`/`readdir`, `realpath`,
    `getcwd`, `chdir` and `mkostemp` are replaced there by functions that convert a UTF-8 name to UTF-16 (so `/tmp/ñandú` works whatever
    the code page and the manifest say), turn `/` into `\`, and put a name of 240 characters or more in its `\\?\` form (no MAX_PATH).

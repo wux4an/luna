@@ -177,6 +177,15 @@ target's file configuration) and `luna build` (`runtime.std_object`,
 which also puts the manifest in the object's cache key). It is installed
 with the module in `lib/luna/std/<name>/`.
 
+### Files per operating system
+
+Code that differs per system lives in `<part>_<system>.c` (`linux`, `darwin`, `windows`, or `posix` for what
+Linux and macOS share), beside `native.c`, which stays the portable binding of C to Lua. A file with a system suffix is
+compiled only for targets of that system; every other file of the module compiles everywhere. The module's files talk
+through a small internal header (`poll.h`, `core.h`...) whose functions are named `luna_<module>_<what>`. One rule,
+implemented in xmake, in the luna path and in `luna build` and tested to agree: see
+[`native-per-os.md`](native-per-os.md).
+
 ## Testing strategy
 
 - `tests/std/conventions_test.lua`: every code of the table for the

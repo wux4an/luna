@@ -1,8 +1,10 @@
 # The name of each release (internals/specs/release-pipeline.md): `<version> <name>`.
 # "Words of the sky": the seed, the first beta, the zenith, the eclipse. `luna version` shows the name of a
 # release (`luna 0.1.0 Alba (3f9c2a1)`); `luna version --verbose` shows the one a build is working towards.
+# A patch release keeps the name of its minor version and has its own line (`0.2.1 Lucero`).
 # Cénit's version is provisional until its release is planned.
 0.1.0 Alba
 0.2.0 Lucero
+0.2.1 Lucero
 0.3.0 Cénit
 1.0.0 Eclipse
