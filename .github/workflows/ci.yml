@@ -487,15 +487,52 @@ jobs:
           echo "2640fc56a795f29d28ef15e13c34a47e223960b0240e8cb0a82d9b0738695333  $T/lua.tgz" > "$T/lua.sum"
           (command -v sha256sum >/dev/null && sha256sum -c "$T/lua.sum") || shasum -a 256 -c "$T/lua.sum"
           mkdir -p deps && tar -xzf "$T/lua.tgz" -C deps
-      - name: lsp changes, alone (hunting the macOS flake)
+      - name: lsp changes, 200 rounds in one server (hunting the macOS flake)
         continue-on-error: true
         run: |
+          cat > tests/lsp/hunt_test.lua <<'EOF'
+          local fs = require("@std.fs")
+          local test = require("@std.test")
+          local client = require("client")
+          local function has(code) return function(l) for _, d in ipairs(l) do if d.code == code then return true end end return false end end
+          test("the changes sequence, 200 times in one server", function()
+            client.project({ ["Luna.toml"] = '[package]\nname = "app"\nversion = "0.1.0"\n', ["src/main.lua"] = "print(1)\n" }, function(dir)
+              local cache = assert(fs.realpath(assert(fs.temp_dir())))
+              local c = client.start(dir, cache)
+              c:initialize()
+              local uri = c:open("src/main.lua", "local = 1\n")
+              c:diagnostics(uri, has("L1000"))
+              local v, lost = 1, 0
+              for i = 1, 200 do
+                v = v + 1
+                c:notify("textDocument/didChange", { textDocument = { uri = uri, version = v }, contentChanges = { { text = "local fixed = 1\nprint(fixed)\n" } } })
+                c:diagnostics(uri, function(l) return #l == 0 end)
+                v = v + 1
+                c:notify("textDocument/didChange", { textDocument = { uri = uri, version = v }, contentChanges = { { text = "local again = 1\n" } } })
+                local ok, err = pcall(c.diagnostics, c, uri, has("L3001"), 20)
+                if not ok then
+                  print(("LOST at round %d (version %d):\n%s"):format(i, v, tostring(err)))
+                  lost = lost + 1
+                  break
+                end
+                v = v + 1
+                c:notify("textDocument/didChange", { textDocument = { uri = uri, version = v }, contentChanges = { { text = "local = 1\n" } } })
+                c:diagnostics(uri, has("L1000"))
+              end
+              print("rounds lost: " .. lost)
+              c.child:kill("KILL") c.child:wait()
+              fs.remove(cache, { recursive = true })
+              test.eq(lost, 0)
+            end)
+          end)
+          EOF
           fail=0
-          for level in debug info debug info debug info debug info debug info debug info; do
+          for level in debug info; do
             echo "::group::LuaLS's log at $level"
-            env -i LUNA="$PWD/luna" HOME="$HOME" LUNA_LUALS_LOG=$level "$PWD/luna" test --timeout 900 --filter changes tests/lsp/lsp_test.lua || { fail=1; echo "FAILED at $level"; }
+            env -i LUNA="$PWD/luna" HOME="$HOME" LUNA_LUALS_LOG=$level "$PWD/luna" test --timeout 1800 tests/lsp/hunt_test.lua || { fail=1; echo "FAILED at $level"; }
             echo "::endgroup::"
           done
+          rm -f tests/lsp/hunt_test.lua
           exit $fail
       - name: The bridge suite (luna bridge end to end)
         run: |
