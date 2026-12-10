@@ -36,8 +36,9 @@ end
 function client.start(dir, cache)
   local child = assert(process.spawn({ client.LUNA, "lsp" }, {
     cwd = dir,
-    -- (LuaLS's log at debug level: a failure shows what LuaLS did, its file events and what it published)
-    env = { LUNA_CACHE_DIR = cache, LUNA_LUALS_LOG = "debug" },
+    -- (LuaLS's log at debug level, or the level LUNA_LUALS_LOG names: a failure shows what LuaLS did, its file
+    -- events and what it published)
+    env = { LUNA_CACHE_DIR = cache, LUNA_LUALS_LOG = os.getenv("LUNA_LUALS_LOG") or "debug" },
     clear_env = true,
     stdin = "pipe",
     stdout = "pipe",
