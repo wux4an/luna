@@ -97,7 +97,7 @@
   });
 
   // --- Search --------------------------------------------------------------
-  // The index (search/index.js, and search/words-<letter>.js for a large
+  // The index (search/index.js, and search/words-<hex of the letter>.js for a large
   // site) is loaded by <script> tags, so the search works from file://.
   // Its rules are site.search_rules (src/cmd/doc/site.lua).
 
@@ -143,7 +143,7 @@
     var left = need.length;
     if (left === 0) return done();
     need.forEach(function (letter) {
-      load("search/words-" + letter + ".js", function () { if (--left === 0) done(); });
+      load("search/words-" + letter.codePointAt(0).toString(16) + ".js", function () { if (--left === 0) done(); });
     });
   }
 

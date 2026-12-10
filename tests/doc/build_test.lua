@@ -91,6 +91,30 @@ test("the site: home, guides in their order, modules, types, sources, index, sea
   end)
 end)
 
+-- The script that starts every page (layout.lt) moves a directory's URL to its slash and must never loop on a host
+-- with "pretty URLs", which serves all.html at /all: only an index.html is given a slash, and a URL the script left is
+-- not left twice.
+test("the head script never loops: a slash only for an index page, and a URL is left once", function()
+  with_site(function(dir)
+    local r = doc(PROJECT, "-o", dir)
+    test.eq(r.code, 0, r.stderr)
+    local files = tree(dir)
+    local function script(name)
+      local text = assert(files[name], name):match("<script>\n(.-)</script>")
+      return assert(text, "the head script of " .. name)
+    end
+    for _, name in ipairs({ "index.html", "all.html", "greet.html", "guide.intro.html", "source/src/greet.lua.html" }) do
+      local text = script(name)
+      local index = name:match("[^/]*$") == "index.html"
+      test.ok(text:find('l.protocol !== "file:" && ' .. tostring(index) .. " &&", 1, true),
+        name .. (index and " is a directory's page" or " has a name of its own: no slash is added"))
+      test.ok(text:find("sessionStorage.getItem", 1, true) and text:find("window.name", 1, true), name .. ": the guard")
+      test.ok(text:find("if (!seen) l.replace(", 1, true), name .. ": it redirects only when the URL was not left before")
+      test.ok(not text:find("http", 1, true), name .. ": relative, nothing absolute")
+    end
+  end)
+end)
+
 -- Every relative link of every page of `files` resolves to a file of the
 -- site, and its anchor to an id of that page; nothing is absolute.
 local function check_links(files)

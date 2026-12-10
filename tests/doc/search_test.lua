@@ -24,7 +24,7 @@ end
 local function read(js)
   local out = {}
   for key, value in js:gmatch("lunaSearch%.([%w_]+) = (.-);\n") do out[key] = json.decode(value) end
-  for letter, value in js:gmatch('lunaSearch%.words%["(.)"%] = (.-);\n') do out[letter] = json.decode(value) end
+  for letter, value in js:gmatch('lunaSearch%.words%["([^"]+)"%] = (.-);\n') do out[letter] = json.decode(value) end
   return out
 end
 
@@ -97,14 +97,18 @@ test("the words are in the index, or split by first letter past the rules' size"
   test.eq(index.words.f.file, { 0 })
 
   local entries, text = {}, {}
-  for i = 1, 400 do text[i] = "word" .. i .. " zeta" .. i end
+  for i = 1, 400 do text[i] = "word" .. i .. " zeta" .. i .. " \195\169cole" .. i .. " \226\130\172uro" .. i end
   for i = 1, 40 do entries[i] = { n = "m.f" .. i, k = "function", h = "m.html", s = "", x = table.concat(text, " ") } end
   local big = site.search_files(entries, {}, { kinds = {}, none = "" })
   index = read(big["search/index.js"])
-  test.eq(index.parts, { "w", "z" })
+  test.eq(index.parts, { "w", "z", "\195\169", "\226\130\172" })
   test.eq(index.words, {})
-  test.ok(big["search/words-w.js"] and big["search/words-z.js"])
-  test.eq(#read(big["search/words-z.js"]).z.zeta1, 40)
+  -- (a part's file is named by the hex of its letter's code point: ASCII, for the hosts that refuse any other name)
+  test.ok(big["search/words-77.js"] and big["search/words-7a.js"])
+  test.ok(big["search/words-e9.js"] and big["search/words-20ac.js"])
+  test.eq(#read(big["search/words-7a.js"]).z.zeta1, 40)
+  test.eq(#read(big["search/words-e9.js"])["\195\169"]["\195\169cole1"], 40)
+  for name in pairs(big) do test.ok(not name:find("[^%w%._/%-]"), "an ASCII file name: " .. name) end
   test.ok(#big["search/index.js"] < site.search_rules.split, "the entries stay small")
 end)
 

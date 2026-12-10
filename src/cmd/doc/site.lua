@@ -237,6 +237,25 @@ local function first_letter(word)
   return word:match("^[%z\1-\127\194-\244][\128-\191]*") or word:sub(1, 1)
 end
 
+---The name of a part's file: the hex of its letter's code point (`77` for `w`, `e9` for `é`), ASCII always,
+---since a host may refuse any other file name (Netlify does). site.js builds the same name from `codePointAt(0)`.
+---@param letter string
+---@return string
+local function shard_name(letter)
+  local b = { letter:byte(1, 4) }
+  local point
+  if b[1] < 0x80 or #b == 1 then
+    point = b[1]
+  elseif b[1] < 0xE0 then
+    point = (b[1] - 0xC0) * 64 + ((b[2] or 128) - 128)
+  elseif b[1] < 0xF0 then
+    point = (b[1] - 0xE0) * 4096 + ((b[2] or 128) - 128) * 64 + ((b[3] or 128) - 128)
+  else
+    point = (b[1] - 0xF0) * 262144 + ((b[2] or 128) - 128) * 4096 + ((b[3] or 128) - 128) * 64 + ((b[4] or 128) - 128)
+  end
+  return ("%x"):format(point)
+end
+
 ---The search index of a site's `entries` (each `{n, k, h, s}`: name,
 ---kind, link, summary, and as they apply `i`/`o` (a function's parameter
 ---and return types), `w` (@keyword words), `x` (the docs' text), `d`
@@ -246,7 +265,7 @@ end
 ---from the disk. `search/index.js` holds the entries (without their text),
 ---the rules and the parents; the words of the texts (`{[word] = {entry…}}`)
 ---go in it too, or, when they are more than `rules.split` bytes, in
----`search/words-<letter>.js`, loaded when a query has a word of that letter.
+---`search/words-<hex of the letter>.js`, loaded when a query has a word of that letter.
 ---@param entries table[]
 ---@param parents table<string, string[]>
 ---@param texts {kinds: table<string, string>, none: string}
@@ -297,7 +316,7 @@ function site.search_files(entries, parents, texts)
     out[#out + 1] = "lunaSearch.parts = " .. encode(names) .. ";\n"
     out[#out + 1] = "lunaSearch.words = {};\n"
     for _, letter in ipairs(names) do
-      files["search/words-" .. letter .. ".js"] = "lunaSearch.words[" .. json.encode(letter) .. "] = "
+      files["search/words-" .. shard_name(letter) .. ".js"] = "lunaSearch.words[" .. json.encode(letter) .. "] = "
         .. encode(letters[letter]) .. ";\n"
     end
   else
@@ -707,6 +726,7 @@ local function build_language(m, opts, ctx)
       deploy = deploy or nil,
       base = base,
       top = top,
+      directory = path:match("[^/]*$") == "index.html" or nil,
       ref = refpage and top or base,
       switch = switch,
       title = title == opts.title and title or title .. " — " .. opts.title,

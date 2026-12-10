@@ -642,8 +642,8 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     (name, kind, link, summary, types, aliases: about 480 KB for @std,
     loaded when the box is first used). The words of the docs and the
     guides go in it for a small site and, past 64 KiB, in
-    `search/words-<letter>.js`, loaded when a query has a word of that
-    letter. The ranking is `site.search_rules`, written into the index
+    `search/words-<hex of the letter's code point>.js`, loaded when a query has a word of that
+    letter (decision 49). The ranking is `site.search_rules`, written into the index
     and read by the script and by the tests.
 21. A file's doctests are one program with the file's lines (D8,
     2026-11-02): each block's code stays on its own lines and its test
@@ -1101,3 +1101,17 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     - luna's own messages (errors, `--help`, progress lines) keep following `LUNA_LANG`.
     - The tour site's translated guides are unaffected (they are built per language with `site.build`).
     Tests: tests/doc/terminal_test.lua (@std is the same under `LUNA_LANG=es` and `en`; a project in Spanish).
+49. Pretty URLs and the search parts' names (2026-12-09), both found by the website, which had turned pretty URLs off and
+    dropped three files to be served by Netlify.
+    - **The head script never loops.** Every page started with a script that added "/" to any path with no extension. On a
+      host with pretty URLs `/all.html` is served at `/all`, the script went to `/all/`, the host sent it back to `/all`:
+      a reload for ever. Now (`layout.lt`, `directory` of `page()`): only a page that is an `index.html` is given the
+      slash (it is a directory's page, its relative links need it); a page with a name of its own never is; and a URL the
+      script has left once it does not leave again (the URL it left is kept in `sessionStorage`, or in `window.name`
+      without it, and forgotten when a page loads at the URL the script wants), whatever the host does. `file:` stays
+      untouched and every link stays relative. Test: tests/doc/build_test.lua (the script of an index page and of named ones).
+    - **A part of the search is named in ASCII.** `search/words-<letter>.js` was named by the word's first character, so an
+      accented letter made a file name some hosts refuse. The name is the hex of the letter's code point
+      (`words-77.js` for `w`, `words-e9.js` for `é`); the index still keys the parts by the letter itself, and the script
+      builds the name with `codePointAt(0).toString(16)` (`shard_name` in `site.lua`). Test: tests/doc/search_test.lua
+      (words that start with `é` and `€`, every file name ASCII).

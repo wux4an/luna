@@ -7,6 +7,7 @@
 ---@param ref string
 ---@param deploy? boolean
 ---@param top string
+---@param directory? boolean
 ---@param data_lang? string
 ---@param switch? {label: string, name: string, items: {code: string, name: string, href: string, current?: boolean}[]}
 ---@param title string
@@ -23,12 +24,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="luna doc">
 <script>
-// Served under any path (/docs, /docs/, //docs//): a directory's URL ends
-// with one slash, so the page's relative links resolve under it.
+// A directory's page (index.html) is given its slash, never a named page (pretty URLs would send it back), and a URL is left once.
 (function (l) {
   var p = l.pathname.replace(/\/{2,}/g, "/");
-  if (l.protocol !== "file:" && !/\/$/.test(p) && !/\.[^\/]*$/.test(p)) p += "/";
-  if (p !== l.pathname) l.replace(p + l.search + l.hash);
+  if (l.protocol !== "file:" && <%= directory and "true" or "false" %> && !/\/$/.test(p)) p += "/";
+  var key = "luna-doc-left:", seen = false;
+  if (p === l.pathname) {
+    try { sessionStorage.removeItem(key); } catch (e) {}
+    return;
+  }
+  try {
+    seen = sessionStorage.getItem(key) === l.pathname;
+    if (!seen) sessionStorage.setItem(key, l.pathname);
+  } catch (e) {
+    seen = window.name === key + l.pathname;
+    if (!seen) window.name = key + l.pathname;
+  }
+  if (!seen) l.replace(p + l.search + l.hash);
 })(location);
 </script>
 <title><%= title %></title>
