@@ -128,7 +128,7 @@ luna bridge bundle [-t os/arch]…         a luna binary that holds only what th
   connect. A wrong token is dropped without an answer.
 - **Clients:** each one has its own @std.sandbox box (`path = true` with the bridge's modules
   directory, every @std module). The box's tasks run between messages.
-- **Windows:** named pipes `\\.\pipe\luna-bridge-<hash>-<name>` (`src/std/fs/win32pipe.c`); decision 20 says how a client's death is noticed.
+- **Windows:** named pipes `\\.\pipe\luna-bridge-<hash>-<name>` (`src/std/fs/fifo_windows.c`); decision 20 says how a client's death is noticed.
 
 ## `@std.bridge` (luna side)
 

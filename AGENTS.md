@@ -807,6 +807,14 @@ build report are done (internals/specs/build-project.md).
 - `luna test` from the repo root runs every `test_*.lua`/`*_test.lua` it
   finds: fixtures that fail on purpose must not match those patterns (pass
   them to `luna test` explicitly).
+- Native code that differs per system lives in files named `<part>_<system>.c` (`linux`, `darwin`, `windows`, or `posix`
+  for Linux and macOS together) beside `native.c`, the portable layer that binds C to Lua (internals/specs/native-per-os.md).
+  A file with a system suffix compiles only for targets of that system, every other file of the module everywhere: one rule,
+  in `runtime.std_for_system` (`luna build`), `std_conf.for_system` (the luna path) and `for_system` in
+  `scripts/xmake/std_build.lua` (xmake), kept equal by `tests/build/unit/repo_lib_test.lua`. The parts talk to `native.c`
+  through a small header of the module (`src/std/async/poll.h`) whose functions are `luna_<module>_<what>`, and statics
+  keep names unique within the module (`ld -r` joins its files). The suffix is exact and `deps/` never follows it; a few
+  lines of `#if` stay inline. A new system-specific file for a module is nothing to wire.
 - A new native `@std` module: `src/std/<name>/native.c` exporting
   `luaopen_std_<name>` (`luaopen_std_<name>_native` for the core of a
   mixed module, registered as `@std.<name>.native`), declared in
@@ -1486,8 +1494,8 @@ build report are done (internals/specs/build-project.md).
   into the tree to be tested there (its `src/` and `lib/` are found by the prefix); under qemu `fmt project` take 20 minutes.
 - **luna on Windows** (internals/specs/release-pipeline.md, phase 5b stage 2): the backend is `backend_src.lua` for `x86_64-unknown-windows-gnu` (MinGW
   config, `Atomic.cpp`), libc++ with libunwind in `lib/libc++.a` of the Windows bundle, `src/runtime/runtime.c` carries a UTF-8 `activeCodePage`
-  manifest as a hand-written `.rsrc$01` section (never use wide APIs for paths), `src/std/{process,signal,tty}/win32.c` are the Windows cores
-  (native.c is wrapped in `#ifndef _WIN32`), the poller watches handles (`src/std/async/native.c`), `src/std/os.h` has the notifier and
+  manifest as a hand-written `.rsrc$01` section (never use wide APIs for paths), `src/std/{process,signal,tty}/{spawn,signal,tty}_windows.c` are the Windows cores
+  (`<part>_posix.c` are the others; each module's `native.c` is its entry), the poller watches handles (`src/std/async/poll_windows.c`), `src/std/os.h` has the notifier and
   executable path. `InitLLVM` rebuilds `argv` from the command line on Windows: keep a copy of `argc` for it (`src/backend/*.cpp`). The
   `.exe` suffix is added by Clang's MinGW driver to an output with no extension (`build.executable` knows). LuaLS's Windows headers are
   lower-case wrappers in `build.out`. macOS LuaLS: `src/luals/macos/` has the CoreServices stand-in and `filewatch_stub.cpp`/`version_stub.cpp`.
@@ -1495,14 +1503,14 @@ build report are done (internals/specs/build-project.md).
 - **Winsock and what came with it** (internals/specs/release-pipeline.md, phase 5b stage 4): a `SOCKET` is kept in an `int` and every
   call has a `w_*` wrapper in `src/std/net/native.c`; **never read `errno` after a Winsock call** (`WSAGetLastError` is the
   error: `src/std/crypto/tls.c` has `socket_errno()`; a stale errno made a TLS reset look like "would block"). Sockets are
-  polled with `WSAPoll` on the poller's tick (`src/std/async/native.c`). `reuse_address` is a no-op and `reuse_port` is
+  polled with `WSAPoll` on the poller's tick (`src/std/async/poll_windows.c`). `reuse_address` is a no-op and `reuse_port` is
   `EOPNOTSUPP` on Windows; `WSAEMSGSIZE` is a truncated datagram; DNS runs on pthread workers. A closed handle's number is reused
   at once: a server or a datagram socket closed with a task waiting on it is closed immediately and `async._forget(fd)` wakes
   the waiter (never the shutdown-then-close of POSIX: Windows' shutdown does nothing to a listener, and a connection that a TLS
   context sits on is closed only after its waiters have left). AF_UNIX works for streams only (no datagrams, no abstract
   namespace: `unsupported`); `fs.stat` names its file `socket`.
 - **A Windows pipe is not a file** (bridge): the bridge's FIFO paths are named pipes registered by `fs.mkfifo` until `fs.remove`
-  of the path (`luna_fs_win32_unpin`); a named pipe serves one client at a time (a test that keeps its end of the `connect`
+  of the path (`luna_fs_fifo_unpin`); a named pipe serves one client at a time (a test that keeps its end of the `connect`
   pipe open locks out every engine); the host notices a dead client by its request pipe (`fifo:gone()`), never by a pid.
   Core Lua cannot sleep on Windows: the SDK takes the engine's own `luna.config{sleep = fn}` (docs/guides/bridge.md); without
   one it reads the clock until the time is gone. `os.clock` is the wall time on Windows, so tests measure a program's CPU time
