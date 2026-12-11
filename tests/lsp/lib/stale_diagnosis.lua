@@ -7,12 +7,17 @@
 --   its checks; v2's `unused-local` check runs; v3 (an unused local) arrives; v2's other checks end before v3's
 --   diagnosis may start (it waits 0.1 s, then a turn of LuaLS's queue); then time goes on.
 --
--- It writes `diagnosed` when v3's `unused-local` was published, `lost` when it never was, `missed` when the sequence
--- could not be made (v2's diagnosis had ended before v3); an error exits with 1. With `fix` it applies luna's
--- src/luals/fixes.lua first, as luna's plugin does. Every check but `unused-local` costs a millisecond more, so that
--- `unused-local` comes first in v2's order (LuaLS sorts its checks by their measured cost).
+-- It writes `diagnosed` when v3's `unused-local` was published and v2's diagnosis stopped at v3 (cancelled), with
+-- `, the older diagnosis went on` when v2's ran checks after v3, `lost` when v3 was never diagnosed,
+-- `missed` when the sequence could not be made (v2's diagnosis had ended before v3); an error exits with 1. With `fix`
+-- it applies luna's src/luals/fixes.lua first, as luna's plugin does. Every check but `unused-local` costs a
+-- millisecond more, so that `unused-local` comes early in v2's order (LuaLS sorts its checks by their measured cost);
+-- the sequence needs it only before the last, and says `missed` otherwise.
+--
+-- With a fourth argument `open`, it opens a clean document whose text differs from the file instead and writes how
+-- many diagnoses of it ran: the fix must not change that number (the opening's `clear` still closes what was waiting).
 ---@diagnostic disable: lowercase-global
-local home, dir, mode = arg[1], arg[2], arg[3]
+local home, dir, mode, scenario = arg[1], arg[2], arg[3], arg[4]
 package.path = home .. "/script/?.lua;" .. home .. "/script/?/init.lua;" .. package.path
 
 local fs = require("bee.filesystem")
@@ -48,13 +53,15 @@ if mode == "fix" and not dofile(home .. "/luna/fixes.lua").stale_diagnosis() the
 end
 
 -- Every check, wrapped: the others cost a millisecond more, `unused-local` says which diagnosis ran it.
-local unused_by
+local unused_by, v2, went_on
 local clock = os.clock
 for name in pairs(define.DiagnosticDefaultSeverity) do
   local module = "core.diagnostics." .. name
   local ok, check = pcall(require, module)
   if ok and type(check) == "function" then
     package.loaded[module] = function(...)
+      -- (v2's diagnosis checking after v3 arrived: it was not cancelled)
+      if v2 and coroutine.running() == v2 then went_on = true end
       if name == "unused-local" then
         unused_by = coroutine.running()
       else
@@ -141,16 +148,42 @@ local function result()
   -- (LuaLS applies a message on a timer of 1 ms: 2 ms pass, which v3's diagnosis, 0.1 s away, does not see)
   timer.timeJump(0.002)
   timer.update()
+  v2 = unused_by
   while turn(true) do end -- v2's other checks, before v3's diagnosis may start
 
   for _ = 1, 400 do -- 20 s of LuaLS's time
     turn(false)
-    if has("unused-local")(published[#published] or {}) then return "diagnosed" end
+    if has("unused-local")(published[#published] or {}) then
+      return went_on and "diagnosed, the older diagnosis went on" or "diagnosed"
+    end
   end
   return "lost"
 end
 
-local said = result()
+-- The `open` scenario: how many diagnoses of the document ran.
+local function opened()
+  local diagnostic = require("provider.diagnostic")
+  local diagnose, count = diagnostic.doDiagnostic, 0
+  diagnostic.doDiagnostic = function(u, ...)
+    if u == uri then count = count + 1 end
+    return diagnose(u, ...)
+  end
+  proto.doMethod({ id = 1, method = "initialize", params = { rootUri = furi.encode(dir), capabilities = {} } })
+  send("initialized", {})
+  settle()
+  send("textDocument/didOpen", {
+    textDocument = {
+      uri = uri,
+      languageId = "lua",
+      version = 1,
+      text = "local fixed = 1\nprint(fixed)\n",
+    },
+  })
+  settle()
+  return tostring(count)
+end
+
+local said = scenario == "open" and opened() or result()
 if failed then os.exit(1, true) end
 io.write(tostring(said), "\n")
 os.exit(0, true)

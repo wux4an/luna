@@ -10,12 +10,13 @@ local luals = require("luna.cmd.lib.luals")
 local HOME = assert(luals.home())
 local HARNESS = assert(fs.realpath("tests/lsp/lib/stale_diagnosis.lua"))
 
--- What the harness says about the third version (`diagnosed`, `lost` or `missed`), `mode` being `fix` or `nofix`.
-local function run(mode)
+-- What the harness says (`diagnosed`, `lost` or `missed` about the third version; with `scenario` `open`, how many
+-- diagnoses an opening ran), `mode` being `fix` or `nofix`.
+local function run(mode, scenario)
   local dir = assert(fs.realpath(assert(fs.temp_dir())))
   local ok, result = pcall(function()
     assert(fs.write(dir .. "/src/main.lua", "print(1)\n", { parents = true }))
-    return assert(luals.run_script(HARNESS, { HOME, dir, mode }))
+    return assert(luals.run_script(HARNESS, { HOME, dir, mode, scenario }))
   end)
   fs.remove(dir, { recursive = true })
   if not ok then error(result, 0) end
@@ -30,6 +31,11 @@ end)
 
 test("with luna's fix, every change is diagnosed", function()
   test.eq(run("fix"), "diagnosed")
+end)
+
+test("an opened document is diagnosed as often with the fix as without", function()
+  -- (LuaLS: one diagnosis for the opening, one for the change of its text; a `clear` that closed nothing would make 3)
+  test.eq({ run("nofix", "open"), run("fix", "open") }, { "2", "2" })
 end)
 
 test("luna lsp's LuaLS has the fix, applied by luna's plugin", function()
@@ -47,7 +53,8 @@ test("luna lsp's LuaLS has the fix, applied by luna's plugin", function()
             if file:find("%.log$") then log = log .. (fs.read(cache .. "/luals/" .. run .. "/" .. file) or "") end
           end
         end
-        test.ok(log:find("luna: fix stale_diagnosis applied", 1, true), log:sub(-2000))
+        local _, times = log:gsub("luna: fix stale_diagnosis applied", "")
+        test.eq(times, 1, log:sub(-2000))
         test.eq(c:stop(), 0)
       end)
       if c.child:running() then
