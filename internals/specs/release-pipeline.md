@@ -751,3 +751,5 @@ verifies every host; the release is published only when each verify job passes.
   gets no diagnostics from LuaLS within 60 s, sometimes. What the code excludes: luna's proxy forwards every publish. To catch it
   with evidence the suite has a stress test (`changes`, the same open/change/change sequence on six servers in a row) and a timeout in
   the client's `diagnostics` now says the end of LuaLS's own log (`Client:luals_log`).
+- **Solved (2026-12-10):** a race in LuaLS 3.19.2's diagnostic provider, where an older diagnosis's `clear` closed a newer change's
+  diagnosis; luna corrects it from its plugin (`src/luals/fixes.lua`). Evidence, cause, fix and guard: luna-lsp.md, decision 18.
