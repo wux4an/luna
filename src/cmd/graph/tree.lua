@@ -9,13 +9,20 @@ local t = require("luna.cmd.lib.i18n")
 
 local tree = {}
 
+-- One colour per kind, as in the demo the user chose (luna-graph.md, "Colours"): the project's modules blue,
+-- dependencies green, @std dim, the native mark ◆ purple, cycles red, warnings yellow; the tree's lines, paths and
+-- relations dim, headings and sizes bold. Nothing is painted without a colour depth (a pipe, NO_COLOR, TERM=dumb).
 local DIM = { dim = true }
+local RED = { fg = "red" }
 local STYLES = {
-  lua = {},
+  lua = { fg = "bright_blue" },
   std = DIM,
   native = DIM,
-  dependency = { fg = "cyan" },
+  dependency = { fg = "green" },
 }
+local NATIVE = { fg = "magenta" }
+local WARN = { fg = "yellow", bold = true }
+local BOLD = { bold = true }
 
 local function paint(text, spec, depth)
   if (depth or 0) == 0 or not spec or next(spec) == nil then return text end
@@ -79,18 +86,27 @@ local function forest(graph, roots, next_of, closing, opts, cut_field)
     local tail = tags(node) .. ((not mark and node[cut_field]) and " …" or "")
     local room = math.max(width - tty.width(prefix) - reserve, 12)
     local shown = fit(base .. tail, room)
+    local style = (mark == "↺" and RED) or (mark and DIM) or STYLES[node.kind]
     local painted
-    if tail ~= "" and shown == base .. tail then
-      painted = paint(base, mark and DIM or STYLES[node.kind], opts.depth) .. paint(tail, DIM, opts.depth)
+    if shown == base .. tail then
+      -- whole: the name in its kind's colour, the native mark apart, the mark and the tags
+      local name = node.display or node.id
+      if node.kind == "dependency" and node.package then name = name .. " [" .. node.package .. "]" end
+      painted = paint(name, style, opts.depth)
+      if node.native then painted = painted .. " " .. paint("◆", mark and style or NATIVE, opts.depth) end
+      if mark then painted = painted .. " " .. paint(mark, style, opts.depth) end
+      if tail ~= "" then painted = painted .. paint(tail, DIM, opts.depth) end
     else
-      painted = paint(shown, mark and DIM or STYLES[node.kind], opts.depth)
+      painted = paint(shown, style, opts.depth)
     end
-    local line = prefix .. (opts.wrap and opts.wrap(id, painted) or painted)
+    local line = (prefix == "" and "" or paint(prefix, DIM, opts.depth)) ..
+      (opts.wrap and opts.wrap(id, painted) or painted)
     if opts.sizes then
       local pad = math.max(width - reserve - tty.width(prefix) - tty.width(shown), 1)
       local own = (not mark) and sizes.text(node.own or 0) or ""
       local saves = (not mark) and sizes.text(node.saves or node.own or 0) or ""
-      line = line .. (" "):rep(pad) .. ("%11s %11s"):format(own, saves)
+      line = line .. (" "):rep(pad) .. paint(("%11s"):format(own), BOLD, opts.depth) .. " " ..
+        paint(("%11s"):format(saves), BOLD, opts.depth)
     end
     lines[#lines + 1] = line
   end
@@ -150,16 +166,16 @@ local function footer(graph, opts, lines)
   local width = columns_of(opts)
   if #graph.cycles > 0 then
     lines[#lines + 1] = ""
-    lines[#lines + 1] = paint(t("cycles") .. ":", { bold = true }, opts.depth)
+    lines[#lines + 1] = paint(t("cycles") .. ":", { fg = "red", bold = true }, opts.depth)
     for _, path in ipairs(graph.cycles) do
       local names = {}
       for i, id in ipairs(path) do names[i] = graph.nodes[id].display or id end
-      lines[#lines + 1] = fit("  " .. table.concat(names, " → "), width)
+      lines[#lines + 1] = paint(fit("  " .. table.concat(names, " → "), width), RED, opts.depth)
     end
   end
   if #(graph.warnings or {}) > 0 then
     lines[#lines + 1] = ""
-    lines[#lines + 1] = paint(t("non-literal requires") .. ":", { bold = true }, opts.depth)
+    lines[#lines + 1] = paint(t("non-literal requires") .. ":", WARN, opts.depth)
     for _, warning in ipairs(graph.warnings) do lines[#lines + 1] = fit("  " .. warning, width) end
   end
   for _, id in ipairs(graph.order) do
@@ -174,7 +190,8 @@ end
 local function header(opts, lines)
   if not opts.sizes then return end
   local width = columns_of(opts)
-  lines[#lines + 1] = (" "):rep(math.max(width - 26, 1)) .. ("%11s %11s"):format(t("own size"), t("if removed"))
+  lines[#lines + 1] = paint((" "):rep(math.max(width - 26, 1)) .. ("%11s %11s"):format(t("own size"), t("if removed")),
+    DIM, opts.depth)
 end
 
 local function total_lines(graph, opts, lines)
@@ -197,7 +214,7 @@ function tree.lines(graph, opts)
   header(opts, lines)
   if graph.focus then
     local focus = graph.focus
-    lines[#lines + 1] = paint(t("used by"), { bold = true }, opts.depth)
+    lines[#lines + 1] = paint(t("used by"), DIM, opts.depth)
     local before = forest(graph, { focus }, users, closing_set(graph, true), opts, "cut_up")
     -- the focus itself is the first line of each forest: the users hang under it
     if #before > 1 then
@@ -208,7 +225,7 @@ function tree.lines(graph, opts)
     lines[#lines + 1] = ""
     local after = forest(graph, { focus }, uses, closing_set(graph), opts, "cut")
     lines[#lines + 1] = after[1]
-    lines[#lines + 1] = paint(t("depends on"), { bold = true }, opts.depth)
+    lines[#lines + 1] = paint(t("depends on"), DIM, opts.depth)
     if #after > 1 then
       for i = 2, #after do lines[#lines + 1] = after[i] end
     else
@@ -248,7 +265,7 @@ function tree.grouped(graph, opts)
   end
   local function size_of(id)
     local node = graph.nodes[id]
-    return opts.sizes and ("  " .. sizes.text(node.own or 0)) or ""
+    return opts.sizes and ("  " .. paint(sizes.text(node.own or 0), BOLD, opts.depth)) or ""
   end
   local function block(title, list, relation, next_of)
     if #list == 0 then return end
@@ -258,8 +275,15 @@ function tree.grouped(graph, opts)
       local node = graph.nodes[id]
       local tail = tags(node) .. (node.cut and " …" or "")
       local size = size_of(id)
-      local text = fit(label(node) .. tail, width - 2 - tty.width(size))
-      local head = "  " .. paint(text, STYLES[node.kind], opts.depth) .. size
+      local text = fit(label(node) .. tail, width - 2 - tty.width(tty.strip(size)))
+      local head
+      if node.native and text == label(node) .. tail then
+        local name = label(node):sub(1, -5) -- without " ◆"
+        head = "  " .. paint(name, STYLES[node.kind], opts.depth) .. " " .. paint("◆", NATIVE, opts.depth) ..
+          paint(tail, DIM, opts.depth) .. size
+      else
+        head = "  " .. paint(text, STYLES[node.kind], opts.depth) .. size
+      end
       lines[#lines + 1] = head
       local related = next_of[id]
       if #related > 0 then

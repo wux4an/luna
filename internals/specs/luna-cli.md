@@ -114,3 +114,7 @@ cover themes, sections and epilogs.
    `tests/build/unit/llms_test.lua` keeps it true: every `luna <command>`
    and every flag it names exists, every `@std.<x>` is a module, and
    every module is listed.
+   Kept true for 0.2.1 (2026-12-11): the target paragraph states what `platforms.UNSUPPORTED` says (empty: no module
+   is refused with E0413) and a test fails if that table ever lists one while the primer claims none; the module list
+   of an installed luna adds `@std.build` from the library's `@luna/build.lua` (it is listed, and the build script
+   section says it exists only in `build.lua`).

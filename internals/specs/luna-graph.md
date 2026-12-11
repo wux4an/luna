@@ -85,6 +85,22 @@ grouped view is selectable (`--format grouped`, "quite useful"); every SVG layou
 when asked (`--format treemap`). A module's relations are worded `depends on` and `used by` (never
 "requires"/"required by" in the output: `--focus` prints `used by` above and `depends on` below).
 
+## Colours in the terminal
+
+The demo the user chose (the "luna graph previews" artifact) paints one colour per kind. Decision 22 below.
+
+| What | Style |
+|---|---|
+| the project's modules | bright blue |
+| dependencies (and their `[package]`) | green |
+| `@std` modules | dim |
+| the native mark `◆` | magenta |
+| a cycle: the closing edge `name ↺`, the `cycles:` heading and its paths | red |
+| a repeat `name ↑`, the tree's lines, the relation words `used by` and `depends on`, the relation lists of the grouped view, the sizes' header, tags (`generated`, `not fetched`) | dim |
+| the grouped view's block titles | bold |
+| the sizes' numbers | bold |
+| the `non-literal requires:` heading | bold yellow |
+
 ## The SVG, drawn by luna
 
 - **Layout:** layered (Sugiyama style), top to bottom (`down`) or left to right (`right`); `radial` puts the
@@ -222,3 +238,8 @@ tests/graph/                unit (model, cycles, focus, layout invariants, savin
 21. The SVG's colours are presentation attributes (the light theme) on each element; the stylesheet holds only
     the dark overrides (`prefers-color-scheme` and `data-theme`), with explicit colours, no variables. The treemap and the
     doc page's SVG use the same.
+22. Terminal colours (2026-12-11): `luna.cmd.graph.tree` paints through `@std.color` with the depth `tty.colors` gives
+    (the table in "Colours in the terminal"); depth 0 (a pipe, `NO_COLOR`, `TERM=dumb`, `-o`) writes exactly the plain
+    text, so the snapshots are unchanged and `tty.strip` of a painted view equals the plain one (tested for the tree,
+    the cycles, the sizes and the grouped view). A line cut to the width is painted as one piece in its kind's colour;
+    the markers `luna doc`'s page wraps are unaffected (it asks for depth 0).
