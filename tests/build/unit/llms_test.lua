@@ -155,3 +155,26 @@ test("luna --help lists --llms next to --explain and --tour", function()
   test.eq(luna({ "build", "--llms" }).code, 2, "luna's flag, not a command's")
   test.ok(not luna({ "build", "--help" }).stdout:find("--llms", 1, true))
 end)
+
+-- An installed luna has no src/std: it reads LuaLS's library, where @std.build is `@luna/build.lua` (the editor
+-- gives it to the build script alone). It must be listed there too, as it is from the sources.
+test("from an installed library it lists @std.build, which lives under @luna", function()
+  local dir = assert(fs.temp_dir())
+  assert(fs.mkdir(dir .. "/@std", { parents = true }))
+  assert(fs.mkdir(dir .. "/@luna", { parents = true }))
+  assert(fs.write(dir .. "/@std/fs.lua", "---The files.\n---@meta\nreturn {}\n"))
+  assert(fs.write(dir .. "/@std/zed.lua", "---Zed things.\n---@meta\nreturn {}\n"))
+  assert(fs.write(dir .. "/@luna/build.lua", "---What a project needs before it builds.\n---@meta\nreturn {}\n"))
+  local names = {}
+  for _, m in ipairs(require("luna.cmd.llms").modules(dir)) do names[#names + 1] = m.name .. "=" .. m.summary end
+  fs.remove(dir, { recursive = true })
+  test.eq(names, { "@std.build=What a project needs before it builds.", "@std.fs=The files.", "@std.zed=Zed things." })
+end)
+
+test("it says what each system lacks truthfully: nothing is refused with E0413 today", function()
+  local platforms = require("luna.cmd.build.platforms")
+  for system, list in pairs(platforms.UNSUPPORTED) do
+    test.eq(next(list), nil, system .. " refuses modules, so the primer's target paragraph must name them")
+  end
+  test.ok(not primer.stdout:find("lack the", 1, true), "no stale claim about missing modules")
+end)

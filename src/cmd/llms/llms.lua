@@ -50,7 +50,7 @@ README.md  .gitignore  .editorconfig  .luarc.json
 among the guides (see below).
 
 A project's `build.lua` (Cargo's `build.rs`) runs before `luna build`, `luna run` and `luna test`: with
-`require("@std.build")`, which exists only there, it generates Lua modules and files (`build.module`,
+`require("@std.build")`, which exists only there (it is listed below like any module, but a program or a test that requires it fails), it generates Lua modules and files (`build.module`,
 `build.file`), compiles C with luna's compiler (`build.cc`, `build.native`, `build.executable`), runs tools
 (`build.run`), downloads sources checked by sha256 (`build.fetch`), installs files (`build.install`) and says what it made (`build.summary`). It runs
 in a sandbox and reruns only when what it read changed; network, any program to run (luna and the ones the
@@ -182,10 +182,14 @@ local TAIL = [==[
   binary runs.
 - `luna run` runs the script in a state of its own; the project's `src/` is on `package.path` through the
   entry's directory. Do not rely on the current directory for `require`.
-- A target is `os/arch`: `linux/amd64`, `linux/arm64`, `linux/rv64`, `windows/amd64`, `macos/arm64`,
-  `macos/amd64` (Wasm is not available yet). Linux binaries are static musl ones; Windows and macOS ones lack the
-  `@std` modules that need an event loop, signals or processes there (`luna build` refuses them with E0413); a hello
-  world is about 260 KB.
+- luna itself runs on Linux, macOS and Windows. A target is `os/arch`: `linux/amd64`, `linux/arm64`,
+  `linux/rv64`, `windows/amd64`, `macos/arm64`, `macos/amd64` (Wasm is not available yet), and any host can
+  build for any of them. Linux binaries are static musl ones; every `@std` module is available for every
+  target (`luna build` refuses a module a target lacks with E0413, and none is refused today). What differs
+  per system is small: Windows has no symbolic links or POSIX modes, no `USR1`/`USR2`, no descriptor passing
+  (`@std.http` servers with `workers` do not run) and its Unix sockets are streams only; macOS has a polling
+  `fs.watch` and only compiler-rt's builtins (no sanitizer, coverage or profile runtimes); C++ is not available
+  for the Windows and macOS targets. A hello world is about 260 KB.
 - Never guess a function's name or an option: `luna doc @std.<module>` first. A wrong option name raises.
 
 ## Workflow
@@ -250,24 +254,34 @@ end
 ---The modules of @std, sorted by name, each `{name = "@std.fs", summary = "..."}`: from luna's own
 ---sources when it runs inside its repository (`src/std`), else from the library installed beside it
 ---(the same two sources as `luna doc @std`). A directory listing and one small read per module: no
----LuaLS, so it takes milliseconds and works on a cold cache.
+---LuaLS, so it takes milliseconds and works on a cold cache. `@std.build` is in the installed library as
+---`@luna/build.lua` (the editor gives it to the build script alone), so it is added from there.
+---@param library? string a LuaLS library directory (`@std/` and `@luna/` in it) to read instead of the installed one
 ---@return {name: string, summary: string}[]
-function llms.modules()
+function llms.modules(library)
   local model = require("luna.cmd.doc.model")
-  local source = model.std_source()
-  local root, name_of
+  local source = not library and model.std_source()
+  local root, name_of, build_file
   if source then
     root, name_of = source, model.std_source_name
   else
-    local home = require("luna.cmd.lib.luals").home()
-    root = home and home .. "/luna/library/@std"
+    library = library
+      or (function()
+        local home = require("luna.cmd.lib.luals").home()
+        return home and home .. "/luna/library"
+      end)()
+    root = library and library .. "/@std"
     name_of = library_name
+    build_file = library and library .. "/@luna/build.lua"
   end
   local list = {}
   for _, rel in ipairs(root and lua_files(root) or {}) do
     -- The source tree names a module's own file `fs/fs.lua`; the library `fs.lua`.
     local name = name_of(rel)
     if name then list[#list + 1] = { name = name, summary = summary_of(root .. "/" .. rel) } end
+  end
+  if build_file and fs.is_file(build_file) then
+    list[#list + 1] = { name = "@std.build", summary = summary_of(build_file) }
   end
   table.sort(list, function(a, b) return a.name < b.name end)
   return list
