@@ -78,7 +78,7 @@ local data = json.decode('{"x": 1}')
 # ---@diagnostic disable: undefined-global
 local db = luna.std.sqlite.open("save.db")
 db:exec("CREATE TABLE IF NOT EXISTS scores (name TEXT, points INTEGER)")
-local rows = db:query("SELECT * FROM scores")   -- a list of tables, by value
+local rows = db:all("SELECT * FROM scores")     -- a list of tables, by value
 db:close()                                       -- or luna.release(db)
 ```
 
