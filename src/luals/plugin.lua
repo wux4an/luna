@@ -161,12 +161,8 @@ if log then
 
   -- What luna corrects in LuaLS's own behaviour (a change that is never diagnosed): fixes.lua. A fix that cannot
   -- load never takes the plugin with it.
-  local loaded, fixes = pcall(dofile, here .. "/fixes.lua")
-  if loaded then
-    fixes.apply()
-  else
-    log.warn("luna: fixes.lua: " .. tostring(fixes))
-  end
+  local applied, err = pcall(function() dofile(here .. "/fixes.lua").apply() end)
+  if not applied then log.warn("luna: fixes.lua: " .. tostring(err)) end
 end
 
 -- luna's own lints (internals/specs/luna-lint.md): each a module of
