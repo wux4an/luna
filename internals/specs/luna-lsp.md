@@ -413,7 +413,9 @@ None. The user's answers of 2026-10-30 are below.
       failures (CI run 48638024696, both macOS runners, the sequence 200 times in one server) luna wrote the last change to LuaLS
       (`>luals didChange v105`), LuaLS received and applied it (`rpc recieve`, then `clearNodeCache`) two milliseconds after it
       published the empty list of the change before, and then said nothing. luna's proxy, the pipes and LuaLS's reader thread are
-      out of it.
+      out of it. Which `clear` closed it is not in the logs (a `clear` with nothing cached logs nothing): by then the workspace's
+      diagnosis had been stopped and the opening never diagnosed (the workspace was loading), so it was a stale diagnosis of an
+      earlier change; and that the fix ends the losses (below) tells a closed diagnosis from a timer that never fired.
     - **Why (LuaLS 3.19.2, provider/diagnostic.lua).** A change starts a diagnosis of its document, a coroutine with the id
       `diag:<uri>`; a newer change closes that id before it starts its own. But `clear`, which a diagnosis calls to publish an
       empty list, also does `await.close('diag:<uri>')`. Called from inside a diagnosis it takes the id away from the running one
@@ -426,13 +428,21 @@ None. The user's answers of 2026-10-30 are below.
       erases what a newer change published; the trace also showed stale diagnoses publishing a newer text's results under an
       older version.
     - **Fix.** luna never edits LuaLS's files: its plugin applies `src/luals/fixes.lua` (installed beside it) to the modules LuaLS
-      loaded. A diagnosis holds `diag:<uri>` while it runs, so any newer change cancels it, and the `clear` it calls closes only
-      the diagnoses of that document that were waiting before it started (as LuaLS does: their text is older), never a newer one.
-      Outside a diagnosis `clear` is LuaLS's own. Applied once per process, in the server and in `--check`, and LuaLS's log says so
-      (`luna: fix stale_diagnosis applied`, or why not); a `fixes.lua` that cannot load never takes the plugin with it.
+      loaded. The `clear` a diagnosis calls closes only the diagnoses of that document that were already waiting when it started
+      (as LuaLS means it: their text is not newer), never the running one nor one that started waiting later; so the running
+      diagnosis keeps its id and the next change cancels it. `clear` outside a diagnosis is LuaLS's own. A refresh that was
+      waiting and has started its own diagnosis since is left to finish (LuaLS would close it): closing running ones reopened
+      a loss in review, and the cost is at worst the same text diagnosed twice. Applied once per process,
+      in the server and in `--check`; LuaLS's log says so once (`luna: fix stale_diagnosis applied`, or why not), and a
+      `fixes.lua` that fails never takes the plugin with it. Left as LuaLS has it, on purpose: the diagnoses that never had the
+      id (of a document being opened, of the workspace, an editor's pull) are still not cancelled by a change, so one of them
+      may still publish an older text's results after a newer change's (the fix only keeps them from closing that change's
+      diagnosis). Giving them the id was tried and reviewed: a `clear` of the document from anywhere then closed the whole
+      workspace diagnosis, and a pull request answered with an error.
     - **Guard.** tests/lsp/stale_diagnosis_test.lua runs tests/lsp/lib/stale_diagnosis.lua inside the installed LuaLS with its
       timers held, which makes the interleaving on every machine: LuaLS alone loses the change (`lost`, checked, so the day a LuaLS
-      does not, the fix can go), with the fix it is diagnosed, and a real `luna lsp`'s LuaLS log names the fix. The reproduction
+      does not, the fix can go), with the fix it is diagnosed and v2's diagnosis stops there (cancelled); an opened document is diagnosed as many times with the fix as
+      without (a `clear` that closed nothing would make it three); and a real `luna lsp`'s LuaLS log names the fix. The reproduction
       was found by widening the window in a scratch copy of LuaLS (a 10 ms sleep per check): on Linux v3 was then lost with the
       same `clear` closing it.
     - Found on the way: LuaLS's log moves from `service.log` to a per-workspace file once the editor names its folder (the
